@@ -1,0 +1,191 @@
+# QuestOS v2 — Design System & CSS Contract
+
+> **Visual Identity:** Opal × Are.na × Structured × Bear × Vestaboard × HabitKit  
+> **Anti-Slop Law:** **ZERO** circular progress gauges or rings. **ZERO** neon rainbow SaaS gradients. **ZERO** raw emojis. Precision linear hairlines, matte obsidian glass, archival paper utility, mechanical split-flap telemetry, and literary restraint.
+
+---
+
+## 1. Self-Hosted Offline Typography (`./fonts/`)
+
+All fonts are SIL OFL WOFF2 files verified and served locally from `./fonts/` (100% offline PWA ready):
+
+| Font Family | File Path | Weight | Role |
+|---|---|---|---|
+| `Departure Mono` | `./fonts/DepartureMono-Regular.woff2` | `400` | Display headers, Vestaboard split-flap tiles, Opal focus clock, section eyebrows, timestamps, day counters, lock/mode tags |
+| `Geist` | `./fonts/Geist-Variable.woff2` | `100 900` | Primary UI copy, quest titles, controls, buttons, Bear literary journal prose |
+| `Geist Mono` | `./fonts/GeistMono-Variable.woff2` | `100 900` | Tabular metrics (`tabular-nums`), JSON patch editor, MCP tool contracts, `.ics` & Scriptable code snippets |
+
+### Type Scale Tokens
+- `--font-display`: `'Departure Mono', 'Geist Mono', ui-monospace, monospace`
+- `--font-sans`: `'Geist', -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif`
+- `--font-mono`: `'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace`
+- `--text-2xs`: `0.6875rem` (`11px`, uppercase Departure Mono eyebrows, `letter-spacing: 0.08em`)
+- `--text-xs`: `0.75rem` (`12px`, metadata, timestamps, chips)
+- `--text-sm`: `0.875rem` (`14px`, compact controls, secondary copy)
+- `--text-base`: `0.9375rem` (`15px`, default UI body)
+- `--text-prose`: `1rem` (`16px`, Bear journal prose, `line-height: 1.72`, max-width `68ch`)
+- `--text-lg`: `1.125rem` (`18px`, card/section titles)
+- `--text-xl`: `1.375rem` (`22px`, screen headers)
+- `--text-clock`: `clamp(3.25rem, 13vw, 5.75rem)` (Opal Focus countdown in `Departure Mono`)
+
+---
+
+## 2. Dual-Theme Tokens (`[data-theme="dark"]` & `[data-theme="light"]`)
+
+Set `<html data-theme="dark">` (Opal Obsidian default) or `<html data-theme="light">` (Are.na Brutalist-Light paper).
+
+### Core Surfaces & Hairlines
+
+| Token | Opal Dark (`dark`, default) | Are.na Paper (`light`) | Usage |
+|---|---|---|---|
+| `--bg` | `#08090C` | `#F8F7F4` | App canvas |
+| `--surface` | `#101217` | `#FFFFFF` | Primary cards & panels |
+| `--surface-2` | `#161922` | `#F0EEE9` | Nested trays, segmented track, inputs |
+| `--surface-glass` | `rgba(16, 18, 23, 0.74)` | `rgba(248, 247, 244, 0.86)` | Shallow translucent panels |
+| `--surface-press` | `#0C0E13` | `#E7E4DC` | Active/pressed surface |
+| `--bear-bg` | `#0D0E12` | `#FAF8F2` | Bear literary journal writing desk |
+| `--border` | `rgba(255, 255, 255, 0.08)` | `rgba(18, 20, 24, 0.14)` | Structural `1px` hairlines |
+| `--border-strong` | `rgba(255, 255, 255, 0.16)` | `rgba(18, 20, 24, 0.28)` | Interactive outlines & Are.na dividers |
+| `--bevel-top` | `rgba(255, 255, 255, 0.09)` | `rgba(255, 255, 255, 0.96)` | `1px` top specular edge |
+| `--ink` | `#F2F3F5` | `#111317` | Primary text |
+| `--ink-secondary` | `#A7AEBC` | `#3F444E` | Secondary text |
+| `--muted` | `#6B7384` | `#6A707C` | Quiet labels & timestamps |
+| `--btn-primary-bg` | `#F2F3F5` | `#111317` | Primary monochrome CTA |
+| `--btn-primary-ink` | `#08090C` | `#F8F7F4` | Primary CTA ink |
+
+### 6 Disciplined Muted Pillar Accents (Zero Neon Gradients)
+
+Attach `data-pillar="<key>"` on `.pillar-tag`, `.quest-card`, `.time-block`, `.pillar-row`, or `.linear-meter` to bind `--pillar-color`, `--pillar-soft`, and `--pillar-border` automatically:
+
+| Pillar Key | Label | Dark Hex | Light Hex | Soft Token |
+|---|---|---|---|---|
+| `vitality` | Vitality | `#2EB88A` | `#1D8A65` | `--pillar-vitality-soft` |
+| `academics` | Academics & DSA | `#7B8CFF` | `#4A5BD4` | `--pillar-academics-soft` |
+| `commitments` | Commitments | `#E5A93C` | `#B07812` | `--pillar-commitments-soft` |
+| `philosophy` | Philosophy & Dharma | `#D6C7A9` | `#866E44` | `--pillar-philosophy-soft` |
+| `ai_fluency` | AI Fluency | `#A58BFF` | `#6C52CC` | `--pillar-ai_fluency-soft` |
+| `joy_social` | Joy & Social | `#E07268` | `#BA4C42` | `--pillar-joy_social-soft` |
+
+---
+
+## 3. Spacing, Radii & Responsive Breakpoints
+
+- **Spacing scale:** `4px`, `8px`, `12px`, `16px`, `20px`, `24px`, `32px` (`--sp-1`..`--sp-7`).
+- **Radii:** `--r-xs: 4px` (heatmap cell / split-flap), `--r-sm: 8px` (buttons / chips), `--r-md: 12px` (inputs / inner cards), `--r-lg: 16px` (panels), `--r-xl: 22px` (sheets / liquid glass dock), `--r-pill: 999px`.
+- **Breakpoints:**
+  - **Mobile First (`320px–767px`, verified at `390×844` iPhone 16):** Single-column stacked views, `padding-inline: 14px`, compact 5-tab Liquid Glass dock (`max-width: calc(100vw - 20px)`), `min-width: 0` on all flex/grid children, strict `scrollWidth <= 390`.
+  - **Tablet (`768px–1023px`):** Max shell width `740px`, 2-column sub-grids for stats and boarding passes.
+  - **Desktop (`>= 1024px`, verified at `1280px` & `1440×900` Mac):** Centered shell `max-width: 1180px`, `padding-inline: 28px`, structured asymmetric 2-column `.desktop-split` layouts for `Today`, `Journal`, `Arcs`, and `System`; centered atmospheric sanctuary for `Focus`.
+- **Reduced Motion:** `@media (prefers-reduced-motion: reduce)` disables flap animations, breath pulses, and slide transitions.
+
+---
+
+## 4. Exact Semantic CSS Class Contract (for `@ui-engineer`)
+
+### A. App Shell, Top Bar & Liquid Glass 5-Tab Dock (`BTN-05`)
+- `.app-shell` — outer viewport container (`padding-bottom: 132px` for dock + sticky CTA clearance).
+- `.top-bar` — sticky hairline cockpit bar containing `.top-bar-main` (left: `.brand-lockup`, `.brand-mark`, `.brand-date`; right: `.top-actions`) and `.top-bar-modes` (context mode segmented switcher).
+- `.icon-btn` — `34px × 34px` quiet square-pill control (sound, theme toggle).
+- `.sos-trigger` — high-clarity monochrome pill button for **60-Sec Stoic Circuit Breaker** (subtle amber hairline dot, never alarmist red).
+- `.view-root` — main screen outlet.
+- `.screen-stack` — vertical `16px` gap stack; `.desktop-split` / `.desktop-split--even` / `.desktop-split--journal` switch to 2-column grid at `>= 1024px`.
+- `.panel` / `.panel--glass` / `.panel--flush` — primary Opal/Are.na card containers with `1px` hairline border & top bevel.
+- `.panel-head` — flex row with `.eyebrow` (Departure Mono uppercase), `.panel-title`, and `.panel-meta`.
+- `.tab-dock` — **Apple iOS 26 Liquid Glass (`BTN-05`)** fixed bottom floating 5-tab capsule (`backdrop-filter: blur(22px) saturate(180%)`, specular inner rim).
+  - Inside: 5 × `.tab-btn` (add `.active` and `aria-current="page"` for selected tab) with `.tab-icon` and `.tab-label`.
+- `.sticky-cta-wrap` & `.sticky-shutdown-cta` — floating **Nightly 5-Min Shutdown & AI Sync** capsule positioned cleanly above `.tab-dock` on the `Today` tab (hides cleanly when empty).
+
+### B. Picked Controls (`BTN-04`, `BTN-06`, `BTN-10`)
+- **Cosmos Double-Bezel Capsule (`BTN-04`):**
+  - `.btn-bezel` (outer translucent bezel wrapper) > `.btn-bezel-inner` (inner tactile capsule), OR standalone `.btn-primary`, `.btn-secondary`, `.btn-ghost`, `.btn-danger`, `.btn-sm`.
+  - `.quest-check` — double-bezel `26px × 26px` rounded-square tactile checkbox (`is-done` fills cleanly with pillar accent + crisp SVG check).
+- **Rauno Flashlight Pointer-Reactive Tabs (`BTN-06`):**
+  - `.flashlight-tab` — attach `onpointermove` setting `--mx` (`px`) and `--my` (`px`) on the element; projects radial monochrome spotlight onto surface and `1px` specular rim. Add `.is-active` for selected state.
+- **Apple HIG Proportional Pill Segmented Control (`BTN-10`):**
+  - `.segmented-control` (track; add `.segmented-control--compact` in top bar) containing `.seg-btn` items (add `.is-active` for selected option).
+
+### C. Tab 1 — `Today` (Command & Hybrid Timeline)
+- **Advance Reminders Strip:** `.reminder-strip` > `.reminder-pill` (optional `.is-urgent`), `.reminder-text`, `.reminder-days` (Departure Mono badge), `.reminder-dismiss`.
+- **Natural-Language Quick Capture + Camera/Image Drop:** `.capture-bar` > `.capture-row` > `.capture-input` + `.capture-cam-btn` + `.capture-submit`, plus live `.capture-preview` with `.parsed-chip` tokens.
+- **Stoic Monochrome Editorial Check-In Deck (`EL-05`):**
+  - `.stoic-deck` > `.stoic-card` (stacked hairline frame) > `.deck-header` (`.eyebrow`, `.deck-counter`) + `.deck-body` + `.deck-footer` (`.deck-dots` > `.deck-dot.is-active`, prev/next buttons).
+  - Emotion × Bandwidth 2-Tap Matrix: `.bandwidth-row` > `.bandwidth-btn.is-active` (`high|steady|low|depleted`) and `.state-word-grid` > `.state-word-btn.is-active` (`Sharp`, `Composed`, `Restless`, `Stretched`, `Heavy`, `Burned Out`).
+  - Pragmatic Sleep-Debt Chip: `.sleep-chip` with modifier `.is-ok`, `.is-watch`, or `.is-trim` (quiet hairline pill, zero panic colors).
+  - Grounded Stoic Guidance: `.stoic-guidance` (left `2px` parchment rule, `Geist` prose).
+  - Dichotomy of Control: `.dichotomy-grid` (2 columns) > `.dichotomy-col` (`.is-control` / `.is-outside`).
+- **Hybrid Flexible Vertical Timeline + RISE Circadian Wave (`EL-13` + `EL-02`):**
+  - `.timeline-header-actions` (includes `.detour-btn` for 1-Tap `+Random College Detour`).
+  - `.timeline-shell` (grid: `48px` time gutter + `22px` `.circadian-rail` + `1fr` `.timeline-track`).
+  - `.circadian-rail` — holds vertical inline SVG `.circadian-svg` + subtle phase labels (`.circadian-label`).
+  - `.timeline-track` — vertical hairline spine with `.time-block` items:
+    - `.time-block.is-anchored` (solid left `3px` pillar border, `.anchor-badge` lock tag)
+    - `.time-block.is-flex` (dashed hairline border, translucent fill)
+    - `.time-block.is-detour` (warm terracotta/stone detour styling)
+    - `.time-block-time` (Departure Mono), `.time-block-title`, `.time-block-meta`.
+  - `.gap-window` — dashed interactive gap slot (`40–100m` open window) with `.gap-suggestions` > `.gap-chip` (task suggestion or `.gap-chip--social` for `"20m short debrief with a friend"`).
+  - `.now-line` — crisp `1px` current-time horizontal hairline.
+- **Today's Quests:** `.quest-list` > `.quest-card` (`data-pillar="..."`, `.is-done`, `.is-slipped`) with `.quest-check`, `.quest-content` (`.quest-title`, `.quest-sub`, `.quest-tags`), `.quest-actions` (`.slip-btn` for Zero-Guilt Slip).
+- **Linear Progress Hairlines (ANTI-SLOP):** `.linear-meter` > `.linear-meter-fill` (height `4px` or `6px`, width set inline `style="width: 68%"`, zero circles!).
+
+### D. Tab 2 — `Focus` (Opal Atmospheric Sanctuary `UI-11`)
+- `.focus-sanctuary` — centered serene atmospheric panel (subtle monochrome halo, `max-width: 640px`, generous breathing room).
+- `.focus-eyebrow` — Departure Mono active mode status (`DEEP WORK · 50/10` or `NON-LINEAR FLOW`).
+- `.focus-clock` — giant `Departure Mono` tabular countdown (`25:00`, `49:58`), crisp letter-spacing.
+- `.focus-linear-bar` > `.focus-linear-fill` — **2px–3px linear hairline rule** spanning full sanctuary width (ZERO circular timer ring!).
+- `.focus-intention-row` — select/pill for active quest or custom intention.
+- `.focus-controls` — centered button row (`Start / Pause` primary capsule, `Reset`, `Complete`).
+- `.focus-utility-grid` — 2-column tray below controls:
+  - `.focus-intercept-card` (Mindful Distraction Intercept button + Departure Mono resisted counter)
+  - `.focus-shortcut-card` (1-tap `shortcuts://run-shortcut?name=QuestOS-Focus-Start` iOS App-Block launcher).
+- `.focus-log-list` > `.focus-log-item` — quiet completed sessions log.
+
+### E. Tab 3 — `Journal` (Bear Literary Desk & Philosophy/Dharma Lab `UI-10`)
+- `.bear-desk` — warm literary canvas (`background: var(--bear-bg)`, subtle parchment border, `padding: 24px`).
+- `.journal-prompt-card` — rotating Stoic/Existentialist/Gita quote & prompt (`.prompt-quote`, `.prompt-author`, `.prompt-refresh-btn`).
+- `.journal-section` > `.journal-label` (Departure Mono eyebrow) + `.journal-textarea` (borderless/hairline Bear prose field in `Geist` `16px`, `line-height: 1.72`) or `.journal-input`.
+- `.minor-changes-group` — 2 crisp numbered input lines (`01`, `02`) for *1–2 Minor Changes That Go a Long Way*.
+- `.lens-picker` > `.lens-chip` (`is-active` highlights in warm parchment `--pillar-philosophy`).
+- `.gdocs-sync-bar` — status line + 1-tap `Sync to Google Doc` button (`.sync-badge.is-synced`).
+- `.affinity-list` > `.affinity-row` (lens name, count, `.linear-meter` bar in `--pillar-philosophy`) for Philosophy Affinity Breakdown.
+- `.media-inbox-grid` > `.media-card` (`.media-thumb`, `.media-caption`, `.media-meta`) for Agentic Image Inbox Gallery.
+- `.journal-archive-list` > `.journal-entry-card` (date in Departure Mono, title, snippet, lens pills).
+
+### F. Tab 4 — `Arcs` (Vestaboard Sunsets, HabitKit OLED Heatmap & Reviews)
+- **Vestaboard Split-Flap Departure Board (`EL-10`):**
+  - `.vestaboard` — matte mechanical enclosure (`#0C0E13`, `1px` crisp rim, riveted micro-header `.vestaboard-head`).
+  - `.flap-row` — 1 sunset destination row: `.flap-label` (e.g. `PL CAPITAL`), `.flap-date`, and `.flap-group` containing individual `.flap-tile` cells (`0`, `3`, `8`, `D`) with authentic horizontal center hinge line (`::after`) and `.flap-tile--accent` for unit/status tiles.
+- **Milestone Boarding-Pass Cards:** `.boarding-pass-grid` > `.boarding-pass` (`data-pillar="..."`) with `.bp-top`, `.bp-divider` (perforated dashed hairline), `.bp-bottom`, and `.linear-meter`.
+- **HabitKit Dark OLED 90-Day Heatmap (`EL-14`):**
+  - `.oled-heatmap` — pure OLED recessed tray (`#050608` in dark, stone tray in light) with `.heatmap-scroll` > `.heatmap-grid` (`grid-template-rows: repeat(7, 11px); grid-auto-flow: column; gap: 3px;`) > `.heatmap-cell[data-level="0"|"1"|"2"|"3"|"4"]`.
+  - `.heatmap-legend` — `Less` [5 cells] `More`.
+  - `.momentum-card` — Resilient Momentum Score (big Departure Mono number e.g. `84`, trend label, linear meter — zero brittle streak reset!).
+- **6-Pillar Mastery Matrix:** `.pillar-matrix` > `.pillar-row` (`data-pillar="..."`) with pillar name, weekly hours/XP tabular metric, and `.linear-meter`.
+- **Arc Review & Scope-Creep Guardrail:** `.arc-review-card`, `.guardrail-banner` (`.is-warn` / `.is-clear`), `.ics-dropzone` (dashed Are.na dropzone for `.ics` syllabus/timetable import).
+
+### G. Tab 5 — `System` (Timetable, Antigravity MCP & iOS Kit)
+- `.timetable-toolbar` — Week A/B segmented control, ±1h clock-shift buttons, `+ Anchored Event` button.
+- `.day-tabs` — horizontal scrollable/wrapped 7-day `.flashlight-tab` pills (`MON`..`SUN`).
+- `.timetable-list` > `.timetable-slot` (`.is-anchored` / `.is-flex`, time range, title, pillar tag, `remindDaysBefore` chip, edit/delete action).
+- `.bridge-card` — Antigravity & MCP Live Hub: `.status-pill` (`.status-dot.is-live` / `.is-offline`), `.context-preview` (scrollable monospace preview of `antigravity_context.md`), `.mcp-tool-list` > `.mcp-tool-row`, `.patch-textarea` + Apply/Undo buttons.
+- `.ios-kit-grid` > `.shortcut-card` (title, description, `Copy Scriptable Widget` / `Run Shortcut` buttons).
+- **Multi-Device GitHub Cloud Sync & QR Pairing:**
+  - `.cloud-sync-card` (panel layout), `.sync-form-grid` (1-col mobile, 2-col `>= 640px`), `.pat-help-link`, `.sync-actions-row`.
+  - `.sync-status-pill` / `.top-sync-btn` + `.sync-status-dot` with modifiers `.is-synced` (emerald), `.is-offline` (amber), `.is-local` (muted), `.is-syncing` (slate-indigo pulse).
+  - `.qr-card` > `.qr-frame` (**always `#FFFFFF !important` with `14px` padding and `12px` radius in BOTH Opal Dark and Are.na Light** for instant iPhone/iPad camera scanning) + `.qr-caption` + `.pair-url-box` (`word-break: break-all` safe at `390px`).
+- `.data-actions-row` — Export JSON, Import JSON, Reset Demo Data.
+
+### H. Modals / Bottom Sheets & Overlays
+- `.sheet-backdrop` (add `.is-open` to show) > `.sheet` (`role="dialog"`) > `.sheet-handle`, `.sheet-header` (`#sheet-title`, `.sheet-close`), `.sheet-body`, `.sheet-footer`.
+- **60-Sec Stoic Circuit Breaker:** `.breaker-shell`, `.breath-track` > `.breath-bar` (linear horizontal inhale/hold/exhale progress bar — ZERO circle!), `.breath-cue` (Departure Mono `INHALE · 4S`), `.breaker-divider`, `.breaker-action-input`.
+- **Zero-Guilt Slip:** `.slip-options` > `.slip-option-btn` (Reschedule Tomorrow / Shrink to 15m / Convert to Flex / Drop Cleanly).
+- **Spontaneous Detour:** `.detour-presets` > `.detour-preset-btn`, `.detour-preview` (shows untouched anchored blocks vs shifted flex blocks).
+- **Nightly 5-Min Shutdown & AI Sync:** `.shutdown-steps` > `.shutdown-item`, `.prompt-box`.
+- **Toasts & FX:** `.toast-wrap` > `.toast`, `.fx-layer` > `.fx-float`, `.sr-only`, `.empty-state`.
+
+---
+
+## 5. Verification Checklist for Styles
+- Every `@font-face` points to `./fonts/*.woff2` (`DepartureMono-Regular.woff2`, `Geist-Variable.woff2`, `GeistMono-Variable.woff2`).
+- Zero circular progress rings (`border-radius: 50%` is only used for tiny `6px` status dots, pill caps, and icon buttons — never progress gauges).
+- Zero raw emojis in CSS `content:` properties.
+- `scrollWidth <= 390` guaranteed at `390×844` across all 5 tabs and sheets.

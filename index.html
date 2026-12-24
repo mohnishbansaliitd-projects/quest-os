@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#08090C" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#F8F7F4" media="(prefers-color-scheme: light)" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="QuestOS" />
+  <title>QuestOS — Personal Daily AI OS</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+  <link rel="preload" href="./fonts/DepartureMono-Regular.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="./fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin />
+  <script>
+    try {
+      const raw = localStorage.getItem('quest_os_iitd_v2') || localStorage.getItem('quest_os_iitd_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const t = (parsed && parsed.profile && parsed.profile.theme) || (parsed && parsed.ui && parsed.ui.theme);
+        if (t === 'light' || t === 'dark') {
+          document.documentElement.setAttribute('data-theme', t);
+        }
+      }
+    } catch (_) {}
+  </script>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="top-bar">
+      <div class="top-bar-main">
+        <div class="brand-lockup">
+          <span class="brand-mark">QUESTOS</span>
+          <span class="brand-date" id="top-date">THU · 24 DEC</span>
+        </div>
+        <div class="top-actions">
+          <button type="button" class="top-sync-btn" id="top-sync-btn" aria-label="Multi-device cloud sync status" title="Multi-device cloud sync">
+            <span class="sync-status-dot is-local" id="top-sync-dot"></span>
+            <span id="top-sync-label">LOCAL</span>
+          </button>
+          <button type="button" class="sos-trigger" id="sos-btn" aria-label="Open 60-second Stoic Circuit Breaker">
+            <span>SOS 60S</span>
+          </button>
+          <button type="button" class="icon-btn" id="sound-btn" aria-label="Toggle sound chimes" title="Toggle sound chimes"></button>
+          <button type="button" class="icon-btn" id="theme-btn" aria-label="Switch Opal Dark and Are.na Light theme" title="Switch theme"></button>
+        </div>
+      </div>
+      <div class="top-bar-modes">
+        <div class="segmented-control segmented-control--compact" id="context-mode-bar" role="group" aria-label="Context Mode">
+          <button type="button" class="seg-btn is-active" data-mode="normal" aria-pressed="true">Normal</button>
+          <button type="button" class="seg-btn" data-mode="exam_crunch" aria-pressed="false">Exam</button>
+          <button type="button" class="seg-btn" data-mode="travel" aria-pressed="false">Travel</button>
+          <button type="button" class="seg-btn" data-mode="recovery" aria-pressed="false">Recovery</button>
+        </div>
+      </div>
+    </header>
+
+    <main id="view-root" class="view-root" aria-live="polite"></main>
+  </div>
+
+  <div id="sticky-cta-wrap" class="sticky-cta-wrap"></div>
+
+  <nav class="tab-dock" id="tab-dock" aria-label="Primary navigation">
+    <button type="button" class="tab-btn flashlight-tab active" data-tab="today" aria-current="page">
+      <span class="tab-icon" data-icon="today"></span>
+      <span class="tab-label">Today</span>
+    </button>
+    <button type="button" class="tab-btn flashlight-tab" data-tab="focus">
+      <span class="tab-icon" data-icon="focus"></span>
+      <span class="tab-label">Focus</span>
+    </button>
+    <button type="button" class="tab-btn flashlight-tab" data-tab="journal">
+      <span class="tab-icon" data-icon="journal"></span>
+      <span class="tab-label">Journal</span>
+    </button>
+    <button type="button" class="tab-btn flashlight-tab" data-tab="arcs">
+      <span class="tab-icon" data-icon="arcs"></span>
+      <span class="tab-label">Arcs</span>
+    </button>
+    <button type="button" class="tab-btn flashlight-tab" data-tab="system">
+      <span class="tab-icon" data-icon="system"></span>
+      <span class="tab-label">System</span>
+    </button>
+  </nav>
+
+  <div id="sheet-backdrop" class="sheet-backdrop" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <h2 class="sheet-title" id="sheet-title">Panel</h2>
+        <button type="button" class="icon-btn" id="sheet-close" aria-label="Close dialog"></button>
+      </div>
+      <div class="sheet-body" id="sheet-body"></div>
+      <div class="sheet-footer" id="sheet-footer"></div>
+    </div>
+  </div>
+
+  <div id="toast-wrap" class="toast-wrap" aria-live="polite"></div>
+  <div id="fx-layer" class="fx-layer" aria-hidden="true"></div>
+
+  <input type="file" id="camera-capture-input" accept="image/*" class="sr-only" />
+  <input type="file" id="ics-import-input" accept=".ics,text/calendar" class="sr-only" />
+  <input type="file" id="json-import-input" accept="application/json,.json" class="sr-only" />
+
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>

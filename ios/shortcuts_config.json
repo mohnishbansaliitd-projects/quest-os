@@ -1,0 +1,173 @@
+{
+  "schema": "questos_ios_shortcuts_v2",
+  "version": "2.0.0",
+  "targetDevice": "iPhone 16",
+  "serverDefaults": {
+    "lanBaseUrl": "http://<MAC_IP>:8765",
+    "fallbackPwaUrl": "http://<MAC_IP>:8765",
+    "endpoints": {
+      "widget": "/api/widget",
+      "patch": "/api/patch",
+      "uploadImage": "/api/upload-image",
+      "health": "/api/health"
+    }
+  },
+  "widgetContract": {
+    "endpoint": "GET /api/widget",
+    "scriptPath": "ios/questos_widget.js",
+    "supportedFamilies": [
+      "small",
+      "medium",
+      "large",
+      "accessoryRectangular",
+      "accessoryInline"
+    ],
+    "fields": [
+      "date",
+      "contextMode",
+      "momentumScore",
+      "nextBlock",
+      "activeReminders",
+      "sunsets",
+      "heatmap7d",
+      "dailyPrompt"
+    ]
+  },
+  "nativeUrlScheme": {
+    "scheme": "questos",
+    "routes": {
+      "capture": "questos://capture?text=<url_encoded_text>",
+      "focus": "questos://focus?minutes=<25|50>",
+      "tab": "questos://tab/<today|focus|journal|arcs|system>",
+      "context": "questos://context?mode=<normal|exam_crunch|travel|recovery>"
+    }
+  },
+  "shortcuts": [
+    {
+      "id": "focus_start",
+      "name": "QuestOS-Focus-Start",
+      "category": "focus",
+      "trigger": "QuestOS Focus Sanctuary button or Siri",
+      "deepLinkTemplate": "shortcuts://run-shortcut?name=QuestOS-Focus-Start&input=text&text={{minutes}}",
+      "defaultDeepLink": "shortcuts://run-shortcut?name=QuestOS-Focus-Start&input=text&text=25",
+      "input": {
+        "type": "text",
+        "optional": true,
+        "defaultValue": "25",
+        "description": "Focus block duration in minutes (e.g. 25 or 50)."
+      },
+      "iosFocusMode": "Deep Focus",
+      "opalIntegration": "Attach an iOS Personal Automation: When 'Deep Focus' turns ON -> Start Opal Blocking Session.",
+      "summary": "Enables iOS Deep Focus (triggering Opal app blocking) and starts a native iOS countdown timer."
+    },
+    {
+      "id": "focus_end",
+      "name": "QuestOS-Focus-End",
+      "category": "focus",
+      "trigger": "QuestOS Focus Complete/Stop button or Siri",
+      "deepLinkTemplate": "shortcuts://run-shortcut?name=QuestOS-Focus-End",
+      "defaultDeepLink": "shortcuts://run-shortcut?name=QuestOS-Focus-End",
+      "input": {
+        "type": "none",
+        "optional": true,
+        "defaultValue": "",
+        "description": "No input required."
+      },
+      "iosFocusMode": "Off",
+      "opalIntegration": "Attach an iOS Personal Automation: When 'Deep Focus' turns OFF -> End Opal Blocking Session.",
+      "summary": "Turns off iOS Focus cleanly so apps unblock without manual toggling."
+    },
+    {
+      "id": "quick_dump",
+      "name": "QuestOS-Quick-Dump",
+      "category": "capture",
+      "trigger": "iPhone 16 Action Button (or Lock Screen Control)",
+      "deepLinkTemplate": "shortcuts://run-shortcut?name=QuestOS-Quick-Dump",
+      "defaultDeepLink": "shortcuts://run-shortcut?name=QuestOS-Quick-Dump",
+      "input": {
+        "type": "interactive",
+        "optional": true,
+        "defaultValue": "",
+        "description": "Dictated or typed natural-language capture (e.g. 'Extra COL1101 tutorial 2026-12-26 15:00 remind 2d')."
+      },
+      "deliveryModes": {
+        "offlineSafeUrl": "http://<MAC_IP>:8765/?capture={{url_encoded_text}}",
+        "directPatchApi": {
+          "method": "POST",
+          "path": "/api/patch",
+          "payloadTemplate": {
+            "schema": "questos_patch_v2",
+            "coachNote": "Captured via iPhone 16 Action Button",
+            "addQuests": [
+              {
+                "title": "{{text}}",
+                "tier": "main",
+                "pillar": "commitments",
+                "durationMin": 45
+              }
+            ]
+          }
+        }
+      },
+      "summary": "Instant voice/text brain dump from iPhone 16 Action Button into QuestOS natural-language capture or /api/patch."
+    },
+    {
+      "id": "snap_to_agent",
+      "name": "QuestOS-Snap-To-Agent",
+      "category": "media_inbox",
+      "trigger": "Share Sheet, Lock Screen Control, or QuestOS System Hub",
+      "deepLinkTemplate": "shortcuts://run-shortcut?name=QuestOS-Snap-To-Agent",
+      "defaultDeepLink": "shortcuts://run-shortcut?name=QuestOS-Snap-To-Agent",
+      "input": {
+        "type": "image",
+        "optional": true,
+        "defaultValue": "",
+        "description": "Photo from camera or image passed via iOS Share Sheet."
+      },
+      "apiContract": {
+        "method": "POST",
+        "path": "/api/upload-image",
+        "maxPayloadMb": 8,
+        "recommendedResizeMaxWidthPx": 1600,
+        "jsonBody": {
+          "filename": "snap_{{YYYYMMDD_HHmmss}}.jpg",
+          "mimeType": "image/jpeg",
+          "dataBase64": "{{base64_no_newlines}}",
+          "caption": "{{caption_or_default}}",
+          "date": "{{YYYY-MM-DD}}"
+        }
+      },
+      "summary": "Captures a whiteboard, timetable notice, or screenshot, compresses to JPEG, and uploads to /api/upload-image for Antigravity."
+    },
+    {
+      "id": "context_switch",
+      "name": "QuestOS-Context-Switch",
+      "category": "context_sync",
+      "trigger": "QuestOS Today Context Mode Switcher pill",
+      "deepLinkTemplate": "shortcuts://run-shortcut?name=QuestOS-Context-Switch&input=text&text={{mode}}",
+      "defaultDeepLink": "shortcuts://run-shortcut?name=QuestOS-Context-Switch&input=text&text=Normal",
+      "input": {
+        "type": "enum",
+        "optional": false,
+        "defaultValue": "Normal",
+        "acceptedValues": [
+          "Normal",
+          "Exam-Crunch",
+          "Travel",
+          "Recovery",
+          "normal",
+          "exam_crunch",
+          "travel",
+          "recovery"
+        ],
+        "modeToIosFocusMap": {
+          "Normal": "Off",
+          "Exam-Crunch": "Do Not Disturb",
+          "Travel": "Driving",
+          "Recovery": "Personal"
+        }
+      },
+      "summary": "Syncs QuestOS Context Mode (Normal, Exam-Crunch, Travel, Recovery) directly to the matching iOS Focus Mode."
+    }
+  ]
+}

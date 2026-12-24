@@ -1,0 +1,50 @@
+{
+  "name": "QuestOS — Personal Daily AI OS",
+  "short_name": "QuestOS",
+  "description": "Calm editorial command center for flexible daily execution, atmospheric focus, literary journaling, and agentic OS sync.",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "start_url": "./",
+  "scope": "./",
+  "theme_color": "#07080A",
+  "background_color": "#07080A",
+  "shortcuts": [
+    {
+      "name": "Quick Capture",
+      "short_name": "Capture",
+      "url": "./?capture=",
+      "description": "Natural-language task, reminder, or photo capture"
+    },
+    {
+      "name": "Focus Sanctuary",
+      "short_name": "Focus",
+      "url": "./#focus",
+      "description": "Enter deep focus countdown or flow timer"
+    },
+    {
+      "name": "Journal & Dharma",
+      "short_name": "Journal",
+      "url": "./#journal",
+      "description": "Daily brain dump, 1-2 minor changes, and philosophy lab"
+    }
+  ],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}

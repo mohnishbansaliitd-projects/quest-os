@@ -1,0 +1,1888 @@
+/**
+ * QuestOS v2 — Application Controller, Event Wiring & Live Timers
+ * Opal × Are.na × Structured × Bear × Vestaboard × HabitKit
+ */
+
+import { icon } from './icons.js';
+import {
+  DAY_KEYS,
+  STOIC_DECK_CARDS,
+  STOIC_PROMPTS,
+  addCalendarEvent,
+  addDaysISO,
+  addInboxMediaItem,
+  addJournalEntry,
+  addQuest,
+  addScheduleSlot,
+  applyNaturalCapture,
+  applyQuestOSPatch,
+  applySpontaneousDetour,
+  compileAntigravityContextMarkdown,
+  createSeedState,
+  deleteCalendarEvent,
+  deleteJournalEntry,
+  deleteQuest,
+  deleteScheduleSlot,
+  dismissReminder,
+  ensureDayLog,
+  formatWeekdayDate,
+  getDailyPhilosophyPrompt,
+  getDayKeyFromISO,
+  importICSEvents,
+  incrementMilestone,
+  isDayCleared,
+  logCircuitBreakerRun,
+  logFocusSession,
+  logFrictionIntercept,
+  logStoicDeckResponse,
+  markJournalSynced,
+  markNightlyShutdownDone,
+  markQuestSlipped,
+  minutesToTime,
+  resolveInboxMediaItem,
+  rollbackLastPatch,
+  setContextMode,
+  setWeekParity,
+  shiftScheduleClock,
+  summarizePatch,
+  timeToMinutes,
+  todayISO,
+  toggleQuest,
+  updateJournalEntry,
+  updatePulse,
+  updateQuest,
+  updateScheduleSlot,
+  updateSunsetProgress,
+  validateQuestOSPatch,
+} from './model.js';
+import {
+  LocalBridgeAdapter,
+  buildNightlyAgentPrompt,
+  extractPatchJSON,
+  syncJournalToGDocs,
+  uploadInboxImage,
+} from './agent_bridge.js';
+import {
+  DEFAULT_SYNC_FILE,
+  DEFAULT_SYNC_REPO,
+  buildDevicePairURL,
+  clearSyncConfig,
+  getSyncConfig,
+  isSyncConfigured,
+  parseDevicePairParams,
+  saveSyncConfig,
+  syncNow,
+} from './cloud_sync.js';
+import {
+  downloadBackup,
+  loadBridgeConfig,
+  loadLocalState,
+  parseImportedJSON,
+  saveBridgeConfig,
+  saveLocalState,
+  syncWithLocalBridge,
+} from './storage.js';
+import {
+  playBreathCue,
+  playDayCleared,
+  playFocusBell,
+  playQuestComplete,
+  playRankUp,
+  playSoftTap,
+} from './audio.js';
+import {
+  renderAddEventSheet,
+  renderAddQuestSheet,
+  renderAddSlotSheet,
+  renderArcsView,
+  renderCapturePreviewHTML,
+  renderCircuitBreakerSheet,
+  renderDetourSheet,
+  renderFocusView,
+  renderImageUploadSheet,
+  renderJournalView,
+  renderShutdownSheet,
+  renderSlipSheet,
+  renderStickyShutdownCTA,
+  renderSystemView,
+  renderTodayView,
+} from './components.js';
+
+const VALID_TABS = new Set(['today', 'focus', 'journal', 'arcs', 'system']);
+
+const refDate = todayISO();
+let state = loadLocalState(refDate);
+const bridgeCfg = loadBridgeConfig();
+
+const bridge = {
+  online: false,
+  serverUrl: bridgeCfg.serverUrl || '',
+};
+
+const initialCloudCfg = getSyncConfig();
+const cloud = {
+  config: initialCloudCfg,
+  status: isSyncConfigured(initialCloudCfg) ? 'synced' : 'local',
+  lastSyncAt: initialCloudCfg?.lastSyncAt || null,
+  message: '',
+  debounceId: null,
+  inFlight: false,
+};
+
+const ui = {
+  activeTab: 'today',
+  captureDraft: '',
+  stoicDeckIndex: 0,
+  stoicDeckDraft: {},
+  promptIndex: Math.max(
+    0,
+    STOIC_PROMPTS.findIndex((p) => p.id === getDailyPhilosophyPrompt(refDate).id)
+  ),
+  journalDraft: createBlankJournalDraft(),
+  gdocsSyncNote: '',
+  reviewPeriod: 'weekly',
+  selectedDay: getDayKeyFromISO(refDate),
+  patchDraft: '',
+  cloudDraft: null,
+  showPairQR: false,
+  pendingImage: null,
+  activeSheet: null,
+};
+
+const focus = {
+  mode: 'pomodoro_25',
+  plannedMin: 25,
+  remainingSec: 25 * 60,
+  elapsedSec: 0,
+  running: false,
+  questId: '',
+  questTitle: '',
+  pillar: 'academics',
+  interceptsThisSession: 0,
+  timerId: null,
+};
+
+const breaker = {
+  secondsLeft: 60,
+  running: false,
+  inMyControl: '',
+  outsideMyControl: '',
+  nextAction: '',
+  timerId: null,
+};
+
+function createBlankJournalDraft() {
+  return {
+    id: null,
+    date: refDate,
+    title: '',
+    body: '',
+    changeOne: '',
+    changeTwo: '',
+    whatBotheredMe: '',
+    inMyControl: '',
+    outsideMyControl: '',
+    philosophyLenses: ['stoicism'],
+  };
+}
+
+function isMuted() {
+  return Boolean(state.profile?.soundMuted);
+}
+
+function commitState(result) {
+  if (result && result.state && result.state.profile) {
+    state = result.state;
+  } else if (result && result.profile && result.dailyLogs) {
+    state = result;
+  }
+  return result;
+}
+
+function getShareableBaseUrl() {
+  if (typeof window !== 'undefined' && window.location && window.location.href) {
+    return window.location.href.split('?')[0].split('#')[0];
+  }
+  return 'https://mohnishbansaliitd-projects.github.io/quest-os/';
+}
+
+async function runCloudSync({ silent = false } = {}) {
+  const cfg = getSyncConfig() || cloud.config;
+  if (!isSyncConfigured(cfg) || cloud.inFlight) return;
+  cloud.config = cfg;
+  cloud.inFlight = true;
+  cloud.status = 'syncing';
+  cloud.message = 'Syncing with private GitHub repo...';
+  updateTopChrome();
+  if (ui.activeTab === 'system') renderView();
+
+  try {
+    const res = await syncNow(state, cfg);
+    if (res.status === 'synced') {
+      if (res.mergedState) {
+        state = res.mergedState;
+        saveLocalState(state);
+      }
+      cloud.config = getSyncConfig() || cfg;
+      cloud.status = 'synced';
+      cloud.lastSyncAt = res.syncedAt || new Date().toISOString();
+      cloud.message = '';
+      if (!silent) showToast('Synced with private GitHub repo.');
+    } else if (res.status === 'offline') {
+      cloud.status = 'offline';
+      cloud.message = 'Offline — edits saved locally and will sync when back online.';
+      if (!silent) showToast('Offline — saved locally.');
+    } else {
+      cloud.status = 'error';
+      cloud.message = res.message || 'Cloud sync failed.';
+      if (!silent) showToast(cloud.message);
+    }
+  } catch (err) {
+    cloud.status = 'offline';
+    cloud.message = err?.message || 'Cloud sync unavailable — saved locally.';
+    if (!silent) showToast(cloud.message);
+  } finally {
+    cloud.inFlight = false;
+    renderView();
+  }
+}
+
+function scheduleCloudAutoPush() {
+  if (!isSyncConfigured(cloud.config)) return;
+  if (cloud.debounceId) clearTimeout(cloud.debounceId);
+  cloud.debounceId = setTimeout(() => {
+    cloud.debounceId = null;
+    runCloudSync({ silent: true });
+  }, 2500);
+}
+
+function persist({ syncRemote = false } = {}) {
+  state.profile.updatedAt = new Date().toISOString();
+  saveLocalState(state);
+  if (syncRemote && bridge.online) {
+    const adapter = new LocalBridgeAdapter({ serverUrl: bridge.serverUrl });
+    adapter.pushState(state).catch(() => {});
+  }
+  if (syncRemote && isSyncConfigured(cloud.config)) {
+    scheduleCloudAutoPush();
+  }
+}
+
+/* --------------------------------------------------------------------------
+ * Toast & Subtle Micro-FX
+ * -------------------------------------------------------------------------- */
+
+function showToast(message) {
+  const wrap = document.getElementById('toast-wrap');
+  if (!wrap) return;
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = message;
+  wrap.appendChild(el);
+  setTimeout(() => {
+    el.style.opacity = '0';
+    el.style.transform = 'translateY(6px)';
+    el.style.transition = 'opacity 0.2s ease, transform 0.2s ease';
+    setTimeout(() => el.remove(), 220);
+  }, 2800);
+}
+
+function spawnXpFloat(label, x, y) {
+  const layer = document.getElementById('fx-layer');
+  if (!layer) return;
+  const el = document.createElement('span');
+  el.className = 'fx-float';
+  el.textContent = label;
+  el.style.left = `${x}px`;
+  el.style.top = `${y}px`;
+  layer.appendChild(el);
+  setTimeout(() => el.remove(), 950);
+}
+
+async function copyToClipboard(text, successMsg = 'Copied to clipboard.') {
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      showToast(successMsg);
+      return true;
+    }
+  } catch {
+    // Fallback below
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+    showToast(successMsg);
+    return true;
+  } catch {
+    showToast('Copy unavailable in this browser context.');
+    return false;
+  }
+}
+
+/* --------------------------------------------------------------------------
+ * Chrome & Full Render
+ * -------------------------------------------------------------------------- */
+
+function applyTheme() {
+  const theme = state.profile?.theme === 'light' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', theme);
+  const themeBtn = document.getElementById('theme-btn');
+  if (themeBtn) {
+    themeBtn.innerHTML = icon(theme === 'dark' ? 'sun' : 'moon', 16);
+    themeBtn.title = theme === 'dark' ? 'Switch to Are.na Paper Light' : 'Switch to Opal Obsidian Dark';
+  }
+}
+
+function updateTopChrome() {
+  const dateEl = document.getElementById('top-date');
+  if (dateEl) {
+    dateEl.textContent = formatWeekdayDate(refDate).toUpperCase();
+  }
+
+  const soundBtn = document.getElementById('sound-btn');
+  if (soundBtn) {
+    soundBtn.innerHTML = icon(isMuted() ? 'volume-off' : 'volume', 16);
+    soundBtn.setAttribute('aria-pressed', isMuted() ? 'true' : 'false');
+  }
+
+  const syncDot = document.getElementById('top-sync-dot');
+  const syncLbl = document.getElementById('top-sync-label');
+  if (syncDot && syncLbl) {
+    const st = isSyncConfigured(cloud.config) ? cloud.status : 'local';
+    syncDot.className = `sync-status-dot ${
+      st === 'synced' ? 'is-synced' : st === 'syncing' ? 'is-syncing' : st === 'offline' || st === 'error' ? 'is-offline' : 'is-local'
+    }`;
+    syncLbl.textContent =
+      st === 'synced' ? 'SYNC' : st === 'syncing' ? 'SYNC...' : st === 'offline' || st === 'error' ? 'OFFLINE' : 'LOCAL';
+  }
+
+  applyTheme();
+
+  const activeMode = state.profile?.contextMode || 'normal';
+  document.querySelectorAll('#context-mode-bar .seg-btn').forEach((btn) => {
+    const isActive = btn.dataset.mode === activeMode;
+    btn.classList.toggle('is-active', isActive);
+    btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+  });
+
+  document.querySelectorAll('#tab-dock .tab-btn').forEach((btn) => {
+    const isActive = btn.dataset.tab === ui.activeTab;
+    btn.classList.toggle('active', isActive);
+    if (isActive) {
+      btn.setAttribute('aria-current', 'page');
+    } else {
+      btn.removeAttribute('aria-current');
+    }
+  });
+}
+
+function renderView() {
+  updateTopChrome();
+  const root = document.getElementById('view-root');
+  if (!root) return;
+
+  if (ui.activeTab === 'today') {
+    root.innerHTML = renderTodayView({ state, refDate, ui });
+  } else if (ui.activeTab === 'focus') {
+    root.innerHTML = renderFocusView({ state, refDate, focus });
+  } else if (ui.activeTab === 'journal') {
+    const dailyPrompt = STOIC_PROMPTS[ui.promptIndex % STOIC_PROMPTS.length] || getDailyPhilosophyPrompt(refDate);
+    root.innerHTML = renderJournalView({ state, refDate, ui, dailyPrompt });
+  } else if (ui.activeTab === 'arcs') {
+    root.innerHTML = renderArcsView({ state, refDate, ui });
+    bindIcsDragAndDrop();
+  } else if (ui.activeTab === 'system') {
+    root.innerHTML = renderSystemView({ state, refDate, ui, bridge, cloud });
+  }
+
+  const stickyWrap = document.getElementById('sticky-cta-wrap');
+  if (stickyWrap) {
+    stickyWrap.innerHTML = renderStickyShutdownCTA(ui.activeTab, state, refDate);
+  }
+}
+
+/* --------------------------------------------------------------------------
+ * Bottom Sheet Management
+ * -------------------------------------------------------------------------- */
+
+function openSheet(kind, sheetSpec) {
+  ui.activeSheet = kind;
+  const backdrop = document.getElementById('sheet-backdrop');
+  const titleEl = document.getElementById('sheet-title');
+  const bodyEl = document.getElementById('sheet-body');
+  const footerEl = document.getElementById('sheet-footer');
+  if (!backdrop || !titleEl || !bodyEl || !footerEl) return;
+
+  titleEl.textContent = sheetSpec.title;
+  bodyEl.innerHTML = sheetSpec.body;
+  footerEl.innerHTML = sheetSpec.footer || '';
+  backdrop.hidden = false;
+  requestAnimationFrame(() => backdrop.classList.add('is-open'));
+}
+
+function closeSheet() {
+  stopBreakerTimer();
+  ui.activeSheet = null;
+  const backdrop = document.getElementById('sheet-backdrop');
+  if (!backdrop) return;
+  backdrop.classList.remove('is-open');
+  setTimeout(() => {
+    if (!ui.activeSheet) backdrop.hidden = true;
+  }, 180);
+}
+
+/* --------------------------------------------------------------------------
+ * Focus Sanctuary Live Timer
+ * -------------------------------------------------------------------------- */
+
+function stopFocusInterval() {
+  if (focus.timerId) {
+    clearInterval(focus.timerId);
+    focus.timerId = null;
+  }
+  focus.running = false;
+}
+
+function formatSec(totalSeconds) {
+  const s = Math.max(0, Math.floor(totalSeconds));
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
+
+function updateFocusLiveDOM() {
+  if (ui.activeTab !== 'focus') return;
+  const clockEl = document.getElementById('focus-clock');
+  const barEl = document.getElementById('focus-linear-fill');
+  const eyebrowEl = document.getElementById('focus-eyebrow');
+  const totalSec = focus.mode === 'flow' ? Math.max(1, focus.elapsedSec) : Math.max(1, focus.plannedMin * 60);
+  const displaySec = focus.mode === 'flow' ? focus.elapsedSec : focus.remainingSec;
+  const pct =
+    focus.mode === 'flow'
+      ? Math.min(100, Math.round((focus.elapsedSec / 3600) * 100))
+      : Math.max(0, Math.min(100, Math.round(((totalSec - focus.remainingSec) / totalSec) * 100)));
+
+  if (clockEl) clockEl.textContent = formatSec(displaySec);
+  if (barEl) barEl.style.width = `${pct}%`;
+  if (eyebrowEl) {
+    const modeTitle =
+      focus.mode === 'pomodoro_25'
+        ? 'POMODORO · 25 / 5'
+        : focus.mode === 'pomodoro_50'
+          ? 'DEEP WORK · 50 / 10'
+          : 'NON-LINEAR FLOW · STOPWATCH';
+    eyebrowEl.textContent = `${modeTitle} · ${focus.running ? 'IN SESSION' : focus.elapsedSec > 0 ? 'PAUSED' : 'STANDBY'}`;
+  }
+}
+
+function startFocusTimer() {
+  if (focus.running) return;
+  focus.running = true;
+  playSoftTap(isMuted());
+  focus.timerId = setInterval(() => {
+    focus.elapsedSec += 1;
+    if (focus.mode !== 'flow') {
+      focus.remainingSec = Math.max(0, focus.remainingSec - 1);
+      if (focus.remainingSec === 0) {
+        completeFocusSession(true);
+        return;
+      }
+    }
+    updateFocusLiveDOM();
+  }, 1000);
+  renderView();
+}
+
+function setFocusMode(mode) {
+  stopFocusInterval();
+  focus.mode = mode;
+  focus.plannedMin = mode === 'pomodoro_50' ? 50 : mode === 'flow' ? 60 : 25;
+  focus.remainingSec = focus.plannedMin * 60;
+  focus.elapsedSec = 0;
+  focus.interceptsThisSession = 0;
+  renderView();
+}
+
+function completeFocusSession(autoFinished = false) {
+  stopFocusInterval();
+  const actualMin = Math.max(1, Math.round(focus.elapsedSec / 60) || focus.plannedMin);
+  commitState(
+    logFocusSession(state, {
+      date: refDate,
+      mode: focus.mode,
+      plannedMin: focus.plannedMin,
+      actualMin,
+      questId: focus.questId || null,
+      questTitle: focus.questTitle || 'Deep Work Sanctuary Block',
+      pillar: focus.pillar || 'academics',
+      interceptsResisted: focus.interceptsThisSession,
+      completed: true,
+      note: autoFinished ? 'Completed full countdown block.' : 'Wrapped and logged cleanly.',
+    })
+  );
+  playFocusBell(isMuted());
+  focus.elapsedSec = 0;
+  focus.remainingSec = focus.plannedMin * 60;
+  focus.interceptsThisSession = 0;
+  persist({ syncRemote: true });
+  renderView();
+  showToast(`Logged ${actualMin}m focus block.`);
+}
+
+/* --------------------------------------------------------------------------
+ * 60-Sec Stoic Circuit Breaker Timer
+ * -------------------------------------------------------------------------- */
+
+function stopBreakerTimer() {
+  if (breaker.timerId) {
+    clearInterval(breaker.timerId);
+    breaker.timerId = null;
+  }
+  breaker.running = false;
+}
+
+function captureBreakerInputs() {
+  const inEl = document.getElementById('breaker-in-control');
+  const outEl = document.getElementById('breaker-outside-control');
+  const actEl = document.getElementById('breaker-next-action');
+  if (inEl) breaker.inMyControl = inEl.value;
+  if (outEl) breaker.outsideMyControl = outEl.value;
+  if (actEl) breaker.nextAction = actEl.value;
+}
+
+function updateBreakerLiveDOM() {
+  if (ui.activeSheet !== 'breaker') return;
+  const elapsed = 60 - breaker.secondsLeft;
+  const cyclePos = elapsed % 12;
+  let cue = 'INHALE · 4S';
+  let barPct = 0;
+  if (cyclePos < 4) {
+    cue = `INHALE · ${4 - cyclePos}S`;
+    barPct = Math.round(((cyclePos + 1) / 4) * 100);
+  } else if (cyclePos < 6) {
+    cue = `HOLD · ${6 - cyclePos}S`;
+    barPct = 100;
+  } else {
+    cue = `EXHALE · ${12 - cyclePos}S`;
+    barPct = Math.round(((12 - cyclePos) / 6) * 100);
+  }
+  const cueEl = document.getElementById('breaker-cue');
+  const barEl = document.getElementById('breaker-bar');
+  const eyebrowEl = document.querySelector('.breath-box .eyebrow');
+  if (cueEl) cueEl.textContent = cue;
+  if (barEl) barEl.style.width = `${barPct}%`;
+  if (eyebrowEl) eyebrowEl.textContent = `PHYSIOLOGICAL RESET · ${breaker.secondsLeft}S REMAINING`;
+}
+
+function toggleBreakerPacer() {
+  captureBreakerInputs();
+  if (breaker.running) {
+    stopBreakerTimer();
+    openSheet('breaker', renderCircuitBreakerSheet(breaker));
+    return;
+  }
+  if (breaker.secondsLeft <= 0) breaker.secondsLeft = 60;
+  breaker.running = true;
+  playBreathCue(isMuted());
+  openSheet('breaker', renderCircuitBreakerSheet(breaker));
+  breaker.timerId = setInterval(() => {
+    breaker.secondsLeft = Math.max(0, breaker.secondsLeft - 1);
+    if (breaker.secondsLeft % 12 === 0 && breaker.secondsLeft > 0) {
+      playBreathCue(isMuted());
+    }
+    updateBreakerLiveDOM();
+    if (breaker.secondsLeft === 0) {
+      stopBreakerTimer();
+      playFocusBell(isMuted());
+      captureBreakerInputs();
+      openSheet('breaker', renderCircuitBreakerSheet(breaker));
+    }
+  }, 1000);
+}
+
+/* --------------------------------------------------------------------------
+ * Journal Draft Sync
+ * -------------------------------------------------------------------------- */
+
+function syncJournalDraftFromDOM() {
+  if (ui.activeTab !== 'journal') return;
+  const getVal = (id) => document.getElementById(id)?.value;
+  const title = getVal('journal-title');
+  if (title !== undefined) ui.journalDraft.title = title;
+  const body = getVal('journal-body');
+  if (body !== undefined) ui.journalDraft.body = body;
+  const c1 = getVal('journal-change-1');
+  if (c1 !== undefined) ui.journalDraft.changeOne = c1;
+  const c2 = getVal('journal-change-2');
+  if (c2 !== undefined) ui.journalDraft.changeTwo = c2;
+  const bothered = getVal('journal-bothered');
+  if (bothered !== undefined) ui.journalDraft.whatBotheredMe = bothered;
+  const inCtrl = getVal('journal-in-control');
+  if (inCtrl !== undefined) ui.journalDraft.inMyControl = inCtrl;
+  const outCtrl = getVal('journal-outside-control');
+  if (outCtrl !== undefined) ui.journalDraft.outsideMyControl = outCtrl;
+}
+
+/* --------------------------------------------------------------------------
+ * ICS Drag & Drop Binding
+ * -------------------------------------------------------------------------- */
+
+function handleIcsText(icsText) {
+  const res = commitState(importICSEvents(state, icsText));
+  const count = res?.addedCount ?? res?.parsedCount ?? 0;
+  persist({ syncRemote: true });
+  renderView();
+  showToast(`Imported ${count} event${count === 1 ? '' : 's'} with advance reminders.`);
+}
+
+function bindIcsDragAndDrop() {
+  const dz = document.getElementById('ics-dropzone');
+  if (!dz) return;
+  dz.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    dz.classList.add('is-dragover');
+  });
+  dz.addEventListener('dragleave', () => dz.classList.remove('is-dragover'));
+  dz.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dz.classList.remove('is-dragover');
+    const file = e.dataTransfer?.files?.[0];
+    if (!file) return;
+    file.text().then(handleIcsText).catch(() => showToast('Could not read .ics file.'));
+  });
+}
+
+/* --------------------------------------------------------------------------
+ * Click / Submit / Input Delegation
+ * -------------------------------------------------------------------------- */
+
+async function handleAction(action, target, event) {
+  switch (action) {
+    case 'switch-tab': {
+      const next = target.dataset.tab;
+      if (VALID_TABS.has(next)) {
+        syncJournalDraftFromDOM();
+        ui.activeTab = next;
+        playSoftTap(isMuted());
+        renderView();
+      }
+      break;
+    }
+
+    case 'dismiss-reminder': {
+      const evId = target.dataset.eventId;
+      if (evId) {
+        commitState(dismissReminder(state, evId));
+        persist({ syncRemote: true });
+        renderView();
+        showToast('Reminder dismissed.');
+      }
+      break;
+    }
+
+    case 'open-camera-capture': {
+      const input = document.getElementById('camera-capture-input');
+      if (input) {
+        input.value = '';
+        input.click();
+      }
+      break;
+    }
+
+    case 'open-detour': {
+      openSheet('detour', renderDetourSheet(state, refDate));
+      break;
+    }
+
+    case 'apply-detour-preset': {
+      const title = target.dataset.title || 'Spontaneous Detour';
+      const startTime = target.dataset.start || '15:00';
+      const durationMin = Number(target.dataset.dur) || 45;
+      const res = commitState(
+        applySpontaneousDetour(state, refDate, { title, startTime, durationMin, pillar: 'joy_social' })
+      );
+      const shiftedCount = (res?.shiftedBlocks || []).length;
+      persist({ syncRemote: true });
+      closeSheet();
+      renderView();
+      showToast(`Detour logged · ${shiftedCount} flex block${shiftedCount === 1 ? '' : 's'} shifted, anchored classes intact.`);
+      break;
+    }
+
+    case 'assign-gap-quest': {
+      const qId = target.dataset.questId;
+      const startTime = target.dataset.start;
+      const qTitle = target.dataset.title || 'Quest';
+      if (qId && startTime) {
+        commitState(updateQuest(state, refDate, qId, { scheduledStart: startTime }));
+        persist({ syncRemote: true });
+        renderView();
+        showToast(`Placed "${qTitle}" into ${startTime} campus gap.`);
+      }
+      break;
+    }
+
+    case 'log-gap-social': {
+      const startTime = target.dataset.start || '13:30';
+      const title = target.dataset.title || '20m short debrief with a friend';
+      commitState(applySpontaneousDetour(state, refDate, { title, startTime, durationMin: 20, pillar: 'joy_social' }));
+      persist({ syncRemote: true });
+      renderView();
+      showToast(`Scheduled "${title}" at ${startTime}.`);
+      break;
+    }
+
+    case 'toggle-quest': {
+      const qId = target.dataset.questId;
+      if (!qId) break;
+      const prevLevel = state.profile.level;
+      const prevCleared = isDayCleared(state, refDate);
+      const res = commitState(toggleQuest(state, refDate, qId));
+      if (res && res.quest) {
+        const rect = target.getBoundingClientRect();
+        if (res.quest.completed) {
+          if (state.profile.level > prevLevel) {
+            playRankUp(isMuted());
+            showToast(`Level ${state.profile.level} · ${state.profile.rankTitle}`);
+          } else if (!prevCleared && isDayCleared(state, refDate)) {
+            playDayCleared(isMuted());
+            showToast('Day cleared cleanly.');
+          } else {
+            playQuestComplete(isMuted());
+          }
+          spawnXpFloat(`+${res.xpDelta || res.quest.xp || 0} XP`, rect.left + 12, rect.top);
+        } else {
+          playSoftTap(isMuted());
+        }
+        persist({ syncRemote: true });
+        renderView();
+      }
+      break;
+    }
+
+    case 'focus-quest': {
+      const qId = target.dataset.questId;
+      const log = ensureDayLog(state, refDate);
+      const q = (log.quests || []).find((item) => item.id === qId);
+      if (q) {
+        focus.questId = q.id;
+        focus.questTitle = q.title;
+        focus.pillar = q.pillar || 'academics';
+        ui.activeTab = 'focus';
+        playSoftTap(isMuted());
+        renderView();
+      }
+      break;
+    }
+
+    case 'open-slip': {
+      const qId = target.dataset.questId;
+      const log = ensureDayLog(state, refDate);
+      const q = (log.quests || []).find((item) => item.id === qId);
+      if (q) openSheet('slip', renderSlipSheet(q));
+      break;
+    }
+
+    case 'slip-resolve': {
+      const qId = target.dataset.questId;
+      const mode = target.dataset.mode;
+      const friction = document.getElementById('slip-friction-select')?.value || 'time_slot';
+      const log = ensureDayLog(state, refDate);
+      const q = (log.quests || []).find((item) => item.id === qId);
+      if (!q) break;
+      if (mode === 'tomorrow') {
+        const tomorrow = addDaysISO(refDate, 1);
+        commitState(markQuestSlipped(state, refDate, qId, friction, 'Moved cleanly to tomorrow.'));
+        commitState(
+          addQuest(state, tomorrow, {
+            title: q.title,
+            tier: q.tier,
+            pillar: q.pillar,
+            xp: q.xp,
+            timeSlot: q.timeSlot,
+            durationMin: q.durationMin,
+            tags: q.tags,
+          })
+        );
+        showToast('Deferred cleanly to tomorrow.');
+      } else if (mode === 'shrink') {
+        commitState(
+          updateQuest(state, refDate, qId, {
+            durationMin: 15,
+            title: q.title.includes('(15m)') ? q.title : `${q.title} (15m)`,
+          })
+        );
+        showToast('Shrunk to a 15-minute clean start.');
+      } else if (mode === 'drop') {
+        commitState(deleteQuest(state, refDate, qId));
+        showToast('Quest dropped deliberately.');
+      } else {
+        commitState(markQuestSlipped(state, refDate, qId, friction, 'Logged without guilt.'));
+        showToast('Slip logged for pattern telemetry.');
+      }
+      persist({ syncRemote: true });
+      closeSheet();
+      renderView();
+      break;
+    }
+
+    case 'open-add-quest': {
+      openSheet('add-quest', renderAddQuestSheet());
+      break;
+    }
+
+    case 'open-add-event': {
+      openSheet('add-event', renderAddEventSheet(refDate));
+      break;
+    }
+
+    case 'open-add-slot': {
+      const parity = state.profile?.activeWeekParity === 'B' ? 'B' : 'A';
+      openSheet('add-slot', renderAddSlotSheet(parity, ui.selectedDay));
+      break;
+    }
+
+    case 'set-energy': {
+      const energyLevel = target.dataset.energy;
+      if (energyLevel) {
+        commitState(updatePulse(state, refDate, { energyLevel }));
+        playSoftTap(isMuted());
+        persist({ syncRemote: true });
+        renderView();
+      }
+      break;
+    }
+
+    case 'set-state-word': {
+      const stateWord = target.dataset.word;
+      if (stateWord) {
+        commitState(updatePulse(state, refDate, { stateWord }));
+        playSoftTap(isMuted());
+        persist({ syncRemote: true });
+        renderView();
+      }
+      break;
+    }
+
+    case 'set-sleep': {
+      const sleep = target.dataset.sleep;
+      if (sleep) {
+        commitState(updatePulse(state, refDate, { sleep }));
+        playSoftTap(isMuted());
+        persist({ syncRemote: true });
+        renderView();
+      }
+      break;
+    }
+
+    case 'deck-prev': {
+      ui.stoicDeckIndex = (ui.stoicDeckIndex - 1 + STOIC_DECK_CARDS.length) % STOIC_DECK_CARDS.length;
+      ui.stoicDeckDraft = {};
+      playSoftTap(isMuted());
+      renderView();
+      break;
+    }
+
+    case 'deck-next': {
+      ui.stoicDeckIndex = (ui.stoicDeckIndex + 1) % STOIC_DECK_CARDS.length;
+      ui.stoicDeckDraft = {};
+      playSoftTap(isMuted());
+      renderView();
+      break;
+    }
+
+    case 'deck-chip': {
+      const chip = target.dataset.chip || '';
+      const card = STOIC_DECK_CARDS[ui.stoicDeckIndex];
+      if (!card || !chip) break;
+      const targetField =
+        card.id === 'dichotomy_of_control' && chip.toLowerCase().includes('outside')
+          ? 'outsideMyControl'
+          : card.fields[0];
+      const existing = ui.stoicDeckDraft[targetField] || '';
+      ui.stoicDeckDraft[targetField] = existing ? `${existing}; ${chip}` : chip;
+      playSoftTap(isMuted());
+      renderView();
+      break;
+    }
+
+    case 'deck-save': {
+      const card = STOIC_DECK_CARDS[ui.stoicDeckIndex];
+      if (!card) break;
+      const payload = {};
+      document.querySelectorAll('[data-deck-field]').forEach((el) => {
+        payload[el.dataset.deckField] = el.value.trim();
+      });
+      commitState(logStoicDeckResponse(state, refDate, card.id, payload));
+      ui.stoicDeckDraft = {};
+      playQuestComplete(isMuted());
+      persist({ syncRemote: true });
+      renderView();
+      showToast(`Saved ${card.title}.`);
+      break;
+    }
+
+    /* Focus Actions */
+    case 'focus-mode': {
+      const m = target.dataset.focusMode;
+      if (m) setFocusMode(m);
+      break;
+    }
+
+    case 'focus-toggle': {
+      if (focus.running) {
+        stopFocusInterval();
+        renderView();
+      } else {
+        startFocusTimer();
+      }
+      break;
+    }
+
+    case 'focus-reset': {
+      stopFocusInterval();
+      focus.elapsedSec = 0;
+      focus.remainingSec = focus.plannedMin * 60;
+      renderView();
+      showToast('Focus clock reset.');
+      break;
+    }
+
+    case 'focus-complete': {
+      completeFocusSession(false);
+      break;
+    }
+
+    case 'focus-intercept': {
+      focus.interceptsThisSession += 1;
+      commitState(logFrictionIntercept(state, refDate, { trigger: 'focus_sanctuary', note: 'Urge logged and released.' }));
+      playSoftTap(isMuted());
+      persist({ syncRemote: true });
+      renderView();
+      showToast('Urge intercepted. Back to the single thread.');
+      break;
+    }
+
+    /* Journal Actions */
+    case 'cycle-prompt': {
+      syncJournalDraftFromDOM();
+      ui.promptIndex = (ui.promptIndex + 1) % STOIC_PROMPTS.length;
+      playSoftTap(isMuted());
+      renderView();
+      break;
+    }
+
+    case 'toggle-journal-lens': {
+      syncJournalDraftFromDOM();
+      const lensId = target.dataset.lensId;
+      if (!lensId) break;
+      const set = new Set(ui.journalDraft.philosophyLenses || []);
+      if (set.has(lensId)) {
+        if (set.size > 1) set.delete(lensId);
+      } else {
+        set.add(lensId);
+      }
+      ui.journalDraft.philosophyLenses = Array.from(set);
+      playSoftTap(isMuted());
+      renderView();
+      break;
+    }
+
+    case 'journal-new': {
+      ui.journalDraft = createBlankJournalDraft();
+      renderView();
+      break;
+    }
+
+    case 'journal-load': {
+      const entryId = target.dataset.entryId;
+      const entry = (state.journalEntries || []).find((e) => e.id === entryId);
+      if (entry) {
+        ui.journalDraft = {
+          id: entry.id,
+          date: entry.date,
+          title: entry.title || '',
+          body: entry.body || '',
+          changeOne: entry.minorChanges?.[0] || '',
+          changeTwo: entry.minorChanges?.[1] || '',
+          whatBotheredMe: entry.whatBotheredMe || '',
+          inMyControl: entry.inMyControl || '',
+          outsideMyControl: entry.outsideMyControl || '',
+          philosophyLenses: entry.philosophyLenses?.length ? [...entry.philosophyLenses] : ['stoicism'],
+        };
+        renderView();
+        showToast(`Loaded entry from ${entry.date}.`);
+      }
+      break;
+    }
+
+    case 'journal-delete': {
+      const entryId = target.dataset.entryId;
+      if (entryId) {
+        commitState(deleteJournalEntry(state, entryId));
+        ui.journalDraft = createBlankJournalDraft();
+        persist({ syncRemote: true });
+        renderView();
+        showToast('Journal entry deleted.');
+      }
+      break;
+    }
+
+    case 'sync-gdocs': {
+      try {
+        if (bridge.online) {
+          const res = await syncJournalToGDocs(bridge.serverUrl);
+          commitState(markJournalSynced(state, { gdocUrl: res.gdocUrl || null }));
+          ui.gdocsSyncNote = res.gdocUrl
+            ? `Synced to Google Doc (${res.syncedCount || state.journalEntries.length} entries)`
+            : `Local Markdown exported (${res.mode || 'local_markdown_ready'})`;
+          persist();
+          renderView();
+          showToast(ui.gdocsSyncNote);
+        } else {
+          commitState(markJournalSynced(state, { gdocUrl: null }));
+          ui.gdocsSyncNote = 'Marked synced locally. Start server.py to push to Google Docs.';
+          persist();
+          renderView();
+          showToast(ui.gdocsSyncNote);
+        }
+      } catch (err) {
+        ui.gdocsSyncNote = 'Local journal saved. Connect local server.py for Google Docs sync.';
+        renderView();
+        showToast(err?.message || 'Google Docs bridge offline; saved locally.');
+      }
+      break;
+    }
+
+    case 'resolve-media': {
+      const mediaId = target.dataset.mediaId;
+      if (mediaId) {
+        commitState(resolveInboxMediaItem(state, mediaId, { status: 'resolved' }));
+        persist({ syncRemote: true });
+        renderView();
+        showToast('Image marked resolved.');
+      }
+      break;
+    }
+
+    /* Arcs Actions */
+    case 'bump-sunset': {
+      const sunsetId = target.dataset.sunsetId;
+      const sun = (state.sunsets || []).find((s) => s.id === sunsetId);
+      if (sun) {
+        const nextPct = Math.min(100, (Number(sun.progressPct) || 0) + 10);
+        commitState(updateSunsetProgress(state, sunsetId, nextPct));
+        playSoftTap(isMuted());
+        persist({ syncRemote: true });
+        renderView();
+        showToast(`${sun.title} wrap at ${nextPct}%.`);
+      }
+      break;
+    }
+
+    case 'set-review-period': {
+      const period = target.dataset.period;
+      if (period === 'weekly' || period === 'daily') {
+        ui.reviewPeriod = period;
+        renderView();
+      }
+      break;
+    }
+
+    case 'inc-milestone': {
+      const mId = target.dataset.milestoneId;
+      const delta = Number(target.dataset.delta) || 1;
+      if (mId) {
+        commitState(incrementMilestone(state, mId, delta));
+        playSoftTap(isMuted());
+        persist({ syncRemote: true });
+        renderView();
+      }
+      break;
+    }
+
+    case 'trigger-ics-pick': {
+      const input = document.getElementById('ics-import-input');
+      if (input) {
+        input.value = '';
+        input.click();
+      }
+      break;
+    }
+
+    /* System Actions */
+    case 'set-parity': {
+      const p = target.dataset.parity;
+      if (p === 'A' || p === 'B') {
+        commitState(setWeekParity(state, p));
+        persist({ syncRemote: true });
+        renderView();
+        showToast(`Active timetable set to Week ${p}.`);
+      }
+      break;
+    }
+
+    case 'shift-clock': {
+      const delta = Number(target.dataset.delta) || 0;
+      if (delta) {
+        commitState(shiftScheduleClock(state, delta));
+        persist({ syncRemote: true });
+        renderView();
+        showToast(`Shifted timetable clock by ${delta > 0 ? '+' : ''}${delta / 60}h.`);
+      }
+      break;
+    }
+
+    case 'select-day': {
+      const dk = target.dataset.day;
+      if (DAY_KEYS.includes(dk)) {
+        ui.selectedDay = dk;
+        playSoftTap(isMuted());
+        renderView();
+      }
+      break;
+    }
+
+    case 'toggle-slot-anchor': {
+      const slotId = target.dataset.slotId;
+      const parity = state.profile?.activeWeekParity === 'B' ? 'B' : 'A';
+      const parityKey = parity === 'B' ? 'weekB' : 'weekA';
+      const slots = state.scheduleTemplate?.[parityKey]?.[ui.selectedDay] || [];
+      const found = slots.find((s) => s.id === slotId);
+      if (found) {
+        commitState(updateScheduleSlot(state, parity, ui.selectedDay, slotId, { anchored: !found.anchored }));
+        persist({ syncRemote: true });
+        renderView();
+      }
+      break;
+    }
+
+    case 'delete-slot': {
+      const slotId = target.dataset.slotId;
+      const parity = state.profile?.activeWeekParity === 'B' ? 'B' : 'A';
+      if (slotId) {
+        commitState(deleteScheduleSlot(state, parity, ui.selectedDay, slotId));
+        persist({ syncRemote: true });
+        renderView();
+        showToast('Timetable slot removed.');
+      }
+      break;
+    }
+
+    case 'delete-event': {
+      const evId = target.dataset.eventId;
+      if (evId) {
+        commitState(deleteCalendarEvent(state, evId));
+        persist({ syncRemote: true });
+        renderView();
+        showToast('Calendar event deleted.');
+      }
+      break;
+    }
+
+    case 'cloud-save-sync': {
+      const repo = (document.getElementById('cloud-repo-input')?.value || '').trim() || DEFAULT_SYNC_REPO;
+      const file = (document.getElementById('cloud-file-input')?.value || '').trim() || DEFAULT_SYNC_FILE;
+      const deviceName = (document.getElementById('cloud-device-input')?.value || '').trim() || 'Mac';
+      const token = (document.getElementById('cloud-token-input')?.value || '').trim();
+      if (!token) {
+        showToast('Paste your GitHub Fine-Grained PAT first.');
+        break;
+      }
+      saveSyncConfig({ repo, file, deviceName, token, lastSyncAt: cloud.lastSyncAt });
+      cloud.config = getSyncConfig();
+      ui.cloudDraft = null;
+      await runCloudSync({ silent: false });
+      break;
+    }
+
+    case 'cloud-toggle-qr': {
+      const repo = (document.getElementById('cloud-repo-input')?.value || '').trim() || DEFAULT_SYNC_REPO;
+      const file = (document.getElementById('cloud-file-input')?.value || '').trim() || DEFAULT_SYNC_FILE;
+      const deviceName = (document.getElementById('cloud-device-input')?.value || '').trim() || 'Mac';
+      const token = (document.getElementById('cloud-token-input')?.value || '').trim();
+      if (!isSyncConfigured(cloud.config) && token) {
+        saveSyncConfig({ repo, file, deviceName, token, lastSyncAt: cloud.lastSyncAt });
+        cloud.config = getSyncConfig();
+        ui.cloudDraft = null;
+      }
+      if (!isSyncConfigured(cloud.config)) {
+        showToast('Enter your repo and GitHub PAT first to generate a pairing QR.');
+        break;
+      }
+      ui.showPairQR = !ui.showPairQR;
+      playSoftTap(isMuted());
+      renderView();
+      break;
+    }
+
+    case 'cloud-copy-pair-url': {
+      if (!isSyncConfigured(cloud.config)) {
+        showToast('Configure cloud sync first.');
+        break;
+      }
+      const pairUrl = buildDevicePairURL(getShareableBaseUrl(), cloud.config);
+      await copyToClipboard(pairUrl, 'Copied device pairing link.');
+      break;
+    }
+
+    case 'cloud-disconnect': {
+      if (cloud.debounceId) {
+        clearTimeout(cloud.debounceId);
+        cloud.debounceId = null;
+      }
+      clearSyncConfig();
+      cloud.config = null;
+      cloud.status = 'local';
+      cloud.lastSyncAt = null;
+      cloud.message = '';
+      ui.showPairQR = false;
+      ui.cloudDraft = null;
+      renderView();
+      showToast('Cloud sync disconnected (local vault kept).');
+      break;
+    }
+
+    case 'bridge-sync': {
+      const urlInput = document.getElementById('bridge-url-input');
+      bridge.serverUrl = urlInput ? urlInput.value.trim() : bridge.serverUrl;
+      saveBridgeConfig({ enabled: true, serverUrl: bridge.serverUrl });
+      try {
+        const res = await syncWithLocalBridge(state, bridge.serverUrl);
+        state = res.state;
+        bridge.online = true;
+        renderView();
+        showToast(`Bridge synced (${res.direction}).`);
+      } catch {
+        bridge.online = false;
+        renderView();
+        showToast('Local bridge offline. Start python3 ai-os/apps/quest_os/server.py.');
+      }
+      break;
+    }
+
+    case 'copy-context': {
+      const md = compileAntigravityContextMarkdown(state, refDate);
+      await copyToClipboard(md, 'Copied live antigravity_context.md.');
+      break;
+    }
+
+    case 'copy-nightly-prompt': {
+      const prompt = buildNightlyAgentPrompt(state, refDate);
+      await copyToClipboard(prompt, 'Copied Stoic Nightly Agent Prompt.');
+      break;
+    }
+
+    case 'apply-patch': {
+      const raw = document.getElementById('patch-input')?.value || '';
+      applyPatchFromText(raw, false);
+      break;
+    }
+
+    case 'rollback-patch': {
+      try {
+        commitState(rollbackLastPatch(state));
+        persist({ syncRemote: true });
+        renderView();
+        showToast('Rolled back last patch.');
+      } catch (err) {
+        showToast(err?.message || 'No previous patch to roll back.');
+      }
+      break;
+    }
+
+    case 'copy-scriptable-widget': {
+      try {
+        const res = await fetch('./ios/questos_widget.js', { cache: 'no-store' });
+        if (res.ok) {
+          const code = await res.text();
+          await copyToClipboard(code, 'Copied Scriptable iPhone 16 Widget code.');
+          break;
+        }
+      } catch {
+        // Fallback below
+      }
+      await copyToClipboard(
+        '// Open ai-os/apps/quest_os/ios/questos_widget.js and paste into Scriptable on iPhone 16.',
+        'Copied Scriptable widget path.'
+      );
+      break;
+    }
+
+    case 'copy-text': {
+      const txt = target.dataset.copy || '';
+      if (txt) await copyToClipboard(txt, 'Copied shortcut link.');
+      break;
+    }
+
+    case 'export-json': {
+      downloadBackup(state);
+      showToast('Exported QuestOS JSON backup.');
+      break;
+    }
+
+    case 'trigger-json-import': {
+      const input = document.getElementById('json-import-input');
+      if (input) {
+        input.value = '';
+        input.click();
+      }
+      break;
+    }
+
+    case 'reset-demo': {
+      state = createSeedState(refDate);
+      persist({ syncRemote: true });
+      renderView();
+      showToast('Reset to QuestOS v2 seed data.');
+      break;
+    }
+
+    /* Sheet & Breaker Actions */
+    case 'close-sheet': {
+      closeSheet();
+      break;
+    }
+
+    case 'open-shutdown': {
+      const promptText = buildNightlyAgentPrompt(state, refDate);
+      openSheet('shutdown', renderShutdownSheet(state, refDate, promptText));
+      break;
+    }
+
+    case 'shutdown-go-journal': {
+      closeSheet();
+      ui.activeTab = 'journal';
+      renderView();
+      break;
+    }
+
+    case 'apply-shutdown-patch': {
+      const raw = document.getElementById('shutdown-patch-input')?.value || '';
+      applyPatchFromText(raw, true);
+      break;
+    }
+
+    case 'finish-shutdown': {
+      commitState(markNightlyShutdownDone(state, refDate, 'Completed nightly 5-minute shutdown.'));
+      playDayCleared(isMuted());
+      persist({ syncRemote: true });
+      closeSheet();
+      renderView();
+      showToast('Nightly shutdown logged. Sleep floor protected.');
+      break;
+    }
+
+    case 'breaker-toggle': {
+      toggleBreakerPacer();
+      break;
+    }
+
+    case 'breaker-reset': {
+      stopBreakerTimer();
+      captureBreakerInputs();
+      breaker.secondsLeft = 60;
+      openSheet('breaker', renderCircuitBreakerSheet(breaker));
+      break;
+    }
+
+    case 'breaker-pick-action': {
+      captureBreakerInputs();
+      breaker.nextAction = target.dataset.val || '';
+      const actEl = document.getElementById('breaker-next-action');
+      if (actEl) actEl.value = breaker.nextAction;
+      playSoftTap(isMuted());
+      break;
+    }
+
+    case 'breaker-complete': {
+      captureBreakerInputs();
+      commitState(
+        logCircuitBreakerRun(state, refDate, {
+          durationSec: 60 - breaker.secondsLeft,
+          inMyControl: breaker.inMyControl,
+          outsideMyControl: breaker.outsideMyControl,
+          nextAction: breaker.nextAction,
+        })
+      );
+      breaker.secondsLeft = 60;
+      breaker.inMyControl = '';
+      breaker.outsideMyControl = '';
+      breaker.nextAction = '';
+      playFocusBell(isMuted());
+      persist({ syncRemote: true });
+      closeSheet();
+      renderView();
+      showToast('Stoic reset logged. Execute the single next action.');
+      break;
+    }
+
+    default:
+      break;
+  }
+}
+
+function applyPatchFromText(raw, closeAfter = false) {
+  try {
+    const parsed = extractPatchJSON(raw);
+    const validation = validateQuestOSPatch(parsed);
+    if (!validation.ok) {
+      showToast(validation.errors?.[0] || 'Patch validation failed.');
+      return;
+    }
+    const rawSummary = summarizePatch(parsed);
+    const applied = commitState(applyQuestOSPatch(state, parsed));
+    const summaryText = Array.isArray(applied?.summary)
+      ? applied.summary.join(', ')
+      : typeof applied?.summary === 'string'
+        ? applied.summary
+        : Array.isArray(rawSummary)
+          ? rawSummary.join(', ')
+          : typeof rawSummary === 'string'
+            ? rawSummary
+            : 'state updated';
+    ui.patchDraft = '';
+    persist({ syncRemote: true });
+    if (closeAfter) closeSheet();
+    renderView();
+    showToast(`Patch applied: ${summaryText}.`);
+  } catch (err) {
+    showToast(err?.message || 'Invalid JSON patch.');
+  }
+}
+
+/* --------------------------------------------------------------------------
+ * Global Event Listeners
+ * -------------------------------------------------------------------------- */
+
+function initEventListeners() {
+  // Rauno Flashlight pointer-tracking (--mx, --my) on .flashlight-tab
+  document.addEventListener('pointermove', (e) => {
+    const tab = e.target?.closest?.('.flashlight-tab');
+    if (!tab) return;
+    const rect = tab.getBoundingClientRect();
+    tab.style.setProperty('--mx', `${Math.round(e.clientX - rect.left)}px`);
+    tab.style.setProperty('--my', `${Math.round(e.clientY - rect.top)}px`);
+  });
+
+  // Top bar buttons
+  document.getElementById('top-sync-btn')?.addEventListener('click', () => {
+    playSoftTap(isMuted());
+    if (isSyncConfigured(cloud.config)) {
+      runCloudSync({ silent: false });
+    } else {
+      syncJournalDraftFromDOM();
+      ui.activeTab = 'system';
+      renderView();
+      document.getElementById('cloud-sync-section')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    }
+  });
+
+  document.getElementById('sos-btn')?.addEventListener('click', () => {
+    playSoftTap(isMuted());
+    openSheet('breaker', renderCircuitBreakerSheet(breaker));
+  });
+
+  document.getElementById('sound-btn')?.addEventListener('click', () => {
+    state.profile.soundMuted = !isMuted();
+    persist();
+    updateTopChrome();
+    if (!isMuted()) playSoftTap(false);
+    showToast(isMuted() ? 'Sound chimes muted.' : 'Sound chimes enabled.');
+  });
+
+  document.getElementById('theme-btn')?.addEventListener('click', () => {
+    state.profile.theme = state.profile.theme === 'light' ? 'dark' : 'light';
+    playSoftTap(isMuted());
+    persist();
+    updateTopChrome();
+    showToast(state.profile.theme === 'light' ? 'Are.na Paper Light active.' : 'Opal Obsidian Dark active.');
+  });
+
+  document.getElementById('context-mode-bar')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.seg-btn');
+    if (!btn || !btn.dataset.mode) return;
+    commitState(setContextMode(state, btn.dataset.mode, refDate));
+    playSoftTap(isMuted());
+    persist({ syncRemote: true });
+    renderView();
+    showToast(`Context mode: ${btn.textContent.trim()}.`);
+  });
+
+  // 5-Tab Liquid Glass Dock
+  document.getElementById('tab-dock')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.tab-btn');
+    if (!btn || !btn.dataset.tab) return;
+    if (ui.activeTab === btn.dataset.tab) return;
+    syncJournalDraftFromDOM();
+    ui.activeTab = btn.dataset.tab;
+    playSoftTap(isMuted());
+    renderView();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  });
+
+  // Sheet close button & backdrop click
+  document.getElementById('sheet-close')?.addEventListener('click', closeSheet);
+  document.getElementById('sheet-backdrop')?.addEventListener('click', (e) => {
+    if (e.target.id === 'sheet-backdrop') closeSheet();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && ui.activeSheet) closeSheet();
+  });
+
+  // Delegated data-action clicks across view-root, sticky-cta-wrap, and sheet
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-action]');
+    if (!el) return;
+    handleAction(el.dataset.action, el, e);
+  });
+
+  // Live input handlers (Quick Capture preview + Focus Quest select + Deck draft)
+  document.addEventListener('input', (e) => {
+    const target = e.target;
+    if (target.id === 'capture-input') {
+      ui.captureDraft = target.value;
+      const preview = document.getElementById('capture-preview');
+      if (preview) preview.innerHTML = renderCapturePreviewHTML(target.value, refDate);
+    } else if (target.dataset?.deckField) {
+      ui.stoicDeckDraft[target.dataset.deckField] = target.value;
+    } else if (target.id === 'patch-input') {
+      ui.patchDraft = target.value;
+    }
+  });
+
+  document.addEventListener('change', (e) => {
+    const target = e.target;
+    if (target.id === 'focus-quest-select') {
+      const qId = target.value;
+      const log = ensureDayLog(state, refDate);
+      const q = (log.quests || []).find((item) => item.id === qId);
+      focus.questId = q ? q.id : '';
+      focus.questTitle = q ? q.title : '';
+      focus.pillar = q ? q.pillar : 'academics';
+      const sub = document.getElementById('focus-substatus');
+      if (sub) sub.textContent = focus.questTitle || 'Single-threaded focus. Leave notifications outside the room.';
+    }
+  });
+
+  // Delegated form submissions
+  document.addEventListener('submit', async (e) => {
+    const form = e.target;
+    if (!form || !form.id) return;
+    e.preventDefault();
+
+    if (form.id === 'quick-capture-form') {
+      const input = document.getElementById('capture-input');
+      const raw = (input?.value || '').trim();
+      if (!raw) return;
+      const res = commitState(applyNaturalCapture(state, raw, refDate));
+      ui.captureDraft = '';
+      playQuestComplete(isMuted());
+      persist({ syncRemote: true });
+      renderView();
+      if (res?.parsed?.kind === 'event' && res.created) {
+        const remDays = Number(res.created.remindDaysBefore) || 0;
+        const remText = remDays > 0 ? ` (remind ${remDays}d before)` : '';
+        showToast(`Event scheduled: ${res.created.title}${remText}.`);
+      } else if (res?.created) {
+        showToast(`Captured quest: ${res.created.title}.`);
+      }
+      return;
+    }
+
+    if (form.id === 'journal-form') {
+      syncJournalDraftFromDOM();
+      const d = ui.journalDraft;
+      if (!d.body.trim() && !d.title.trim()) {
+        showToast('Write a line in your brain dump or title first.');
+        return;
+      }
+      const minorChanges = [d.changeOne, d.changeTwo].map((s) => String(s || '').trim()).filter(Boolean);
+      const payload = {
+        date: d.date || refDate,
+        title: d.title.trim() || `Reflection · ${d.date || refDate}`,
+        body: d.body.trim(),
+        minorChanges,
+        whatBotheredMe: d.whatBotheredMe.trim(),
+        inMyControl: d.inMyControl.trim(),
+        outsideMyControl: d.outsideMyControl.trim(),
+        philosophyLenses: d.philosophyLenses?.length ? d.philosophyLenses : ['stoicism'],
+      };
+      if (d.id) {
+        commitState(updateJournalEntry(state, d.id, payload));
+        showToast('Journal entry updated.');
+      } else {
+        commitState(addJournalEntry(state, payload));
+        ui.journalDraft = createBlankJournalDraft();
+        showToast('Journal entry saved locally.');
+      }
+      playQuestComplete(isMuted());
+      persist({ syncRemote: true });
+      renderView();
+      return;
+    }
+
+    if (form.id === 'custom-detour-form') {
+      const title = document.getElementById('detour-title')?.value?.trim();
+      const startTime = document.getElementById('detour-start')?.value || '15:00';
+      const durationMin = Number(document.getElementById('detour-dur')?.value) || 45;
+      if (!title) return;
+      const res = commitState(
+        applySpontaneousDetour(state, refDate, { title, startTime, durationMin, pillar: 'joy_social' })
+      );
+      const shiftedCount = (res?.shiftedBlocks || []).length;
+      persist({ syncRemote: true });
+      closeSheet();
+      renderView();
+      showToast(`Detour applied · ${shiftedCount} flex block${shiftedCount === 1 ? '' : 's'} shifted.`);
+      return;
+    }
+
+    if (form.id === 'add-quest-form') {
+      const title = document.getElementById('aq-title')?.value?.trim();
+      if (!title) return;
+      commitState(
+        addQuest(state, refDate, {
+          title,
+          pillar: document.getElementById('aq-pillar')?.value || 'academics',
+          tier: document.getElementById('aq-tier')?.value || 'main',
+          durationMin: Number(document.getElementById('aq-dur')?.value) || 45,
+          timeSlot: document.getElementById('aq-slot')?.value || 'morning_lhc',
+        })
+      );
+      playSoftTap(isMuted());
+      persist({ syncRemote: true });
+      closeSheet();
+      renderView();
+      showToast(`Added quest: ${title}.`);
+      return;
+    }
+
+    if (form.id === 'add-event-form') {
+      const title = document.getElementById('ae-title')?.value?.trim();
+      const date = document.getElementById('ae-date')?.value || refDate;
+      const startTime = document.getElementById('ae-start')?.value || '15:00';
+      const durationMin = Number(document.getElementById('ae-dur')?.value) || 60;
+      const remindDaysBefore = Number(document.getElementById('ae-remind')?.value) || 0;
+      const pillar = document.getElementById('ae-pillar')?.value || 'academics';
+      const location = document.getElementById('ae-location')?.value?.trim() || '';
+      if (!title) return;
+      const endTime = minutesToTime(timeToMinutes(startTime) + durationMin);
+      commitState(
+        addCalendarEvent(state, {
+          title,
+          date,
+          startTime,
+          endTime,
+          durationMin,
+          pillar,
+          anchored: true,
+          remindDaysBefore,
+          location,
+        })
+      );
+      playQuestComplete(isMuted());
+      persist({ syncRemote: true });
+      closeSheet();
+      renderView();
+      showToast(`Anchored event saved (${remindDaysBefore}d reminder).`);
+      return;
+    }
+
+    if (form.id === 'add-slot-form') {
+      const title = document.getElementById('as-title')?.value?.trim();
+      if (!title) return;
+      const parity = state.profile?.activeWeekParity === 'B' ? 'B' : 'A';
+      commitState(
+        addScheduleSlot(state, parity, ui.selectedDay, {
+          title,
+          start: document.getElementById('as-start')?.value || '10:00',
+          end: document.getElementById('as-end')?.value || '11:30',
+          pillar: document.getElementById('as-pillar')?.value || 'academics',
+          anchored: document.getElementById('as-anchored')?.value === 'true',
+        })
+      );
+      persist({ syncRemote: true });
+      closeSheet();
+      renderView();
+      showToast(`Added slot to ${ui.selectedDay.toUpperCase()}.`);
+      return;
+    }
+
+    if (form.id === 'image-upload-form' && ui.pendingImage) {
+      const caption = document.getElementById('img-caption-input')?.value?.trim() || ui.pendingImage.filename;
+      const img = ui.pendingImage;
+      let uploadedUrl = null;
+      if (bridge.online && img.base64) {
+        try {
+          const res = await uploadInboxImage(
+            {
+              filename: img.filename,
+              mimeType: img.mimeType,
+              dataBase64: img.base64,
+              caption,
+              date: refDate,
+            },
+            bridge.serverUrl
+          );
+          uploadedUrl = res?.item?.url || `/media/${encodeURIComponent(res?.item?.filename || img.filename)}`;
+        } catch {
+          // Offline fallback stores preview locally
+        }
+      }
+      commitState(
+        addInboxMediaItem(state, {
+          filename: img.filename,
+          mimeType: img.mimeType,
+          caption,
+          date: refDate,
+          url: uploadedUrl,
+          dataUrl: uploadedUrl ? null : img.dataUrl,
+        })
+      );
+      ui.pendingImage = null;
+      playQuestComplete(isMuted());
+      persist({ syncRemote: true });
+      closeSheet();
+      renderView();
+      showToast('Image added to Agentic OS Inbox.');
+    }
+  });
+
+  // Hidden file inputs
+  document.getElementById('camera-capture-input')?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '');
+      const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : '';
+      ui.pendingImage = {
+        filename: file.name || `snap_${Date.now()}.jpg`,
+        mimeType: file.type || 'image/jpeg',
+        dataUrl,
+        base64,
+        caption: '',
+      };
+      openSheet('image-upload', renderImageUploadSheet(ui.pendingImage));
+    };
+    reader.readAsDataURL(file);
+  });
+
+  document.getElementById('ics-import-input')?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    file.text().then(handleIcsText).catch(() => showToast('Failed to read .ics file.'));
+  });
+
+  document.getElementById('json-import-input')?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    file
+      .text()
+      .then((text) => {
+        state = parseImportedJSON(text);
+        persist({ syncRemote: true });
+        renderView();
+        showToast('Backup JSON restored cleanly.');
+      })
+      .catch((err) => showToast(err?.message || 'Invalid backup file.'));
+  });
+}
+
+/* --------------------------------------------------------------------------
+ * Bootstrap
+ * -------------------------------------------------------------------------- */
+
+function initStaticChromeIcons() {
+  document.querySelectorAll('#tab-dock .tab-icon[data-icon]').forEach((el) => {
+    el.innerHTML = icon(el.dataset.icon, 18);
+  });
+  const closeBtn = document.getElementById('sheet-close');
+  if (closeBtn) closeBtn.innerHTML = icon('x', 16);
+}
+
+function handleStartupUrlParams() {
+  try {
+    const url = new URL(window.location.href);
+    const pairCfg = parseDevicePairParams(window.location.href);
+    if (pairCfg && pairCfg.token && pairCfg.repo) {
+      const existing = getSyncConfig();
+      saveSyncConfig({
+        repo: pairCfg.repo,
+        file: pairCfg.file || DEFAULT_SYNC_FILE,
+        token: pairCfg.token,
+        deviceName: existing?.deviceName || (/iPhone/i.test(navigator.userAgent) ? 'iPhone 16' : /iPad/i.test(navigator.userAgent) ? 'iPad' : 'Mac'),
+        lastSyncAt: existing?.lastSyncAt || null,
+      });
+      cloud.config = getSyncConfig();
+      cloud.status = 'syncing';
+      // Scrub ?pair= and #pair= token immediately from browser address bar
+      url.searchParams.delete('pair');
+      if (url.hash && url.hash.includes('pair=')) {
+        url.hash = '';
+      }
+      window.history.replaceState({}, '', url.toString());
+      setTimeout(() => {
+        showToast('Device paired! Syncing private GitHub repo...');
+        runCloudSync({ silent: false });
+      }, 200);
+    }
+
+    const captureText = url.searchParams.get('capture');
+    if (captureText && captureText.trim()) {
+      const res = commitState(applyNaturalCapture(state, captureText.trim(), refDate));
+      persist({ syncRemote: true });
+      url.searchParams.delete('capture');
+      window.history.replaceState({}, '', url.toString());
+      setTimeout(() => {
+        showToast(
+          res?.parsed?.kind === 'event' && res.created
+            ? `Action Button event: ${res.created.title}`
+            : `Action Button capture: ${res?.created?.title || captureText}`
+        );
+      }, 250);
+    }
+    const hashTab = (window.location.hash || '').replace('#', '').toLowerCase();
+    if (VALID_TABS.has(hashTab)) {
+      ui.activeTab = hashTab;
+    }
+  } catch {
+    // Ignore non-standard URL environments
+  }
+}
+
+async function probeBridgeSilently() {
+  if (typeof window === 'undefined' || !window.location.protocol.startsWith('http')) return;
+  try {
+    const adapter = new LocalBridgeAdapter({ serverUrl: bridge.serverUrl });
+    const h = await adapter.health();
+    if (h && h.ok) {
+      bridge.online = true;
+      if (ui.activeTab === 'system') renderView();
+    }
+  } catch {
+    bridge.online = false;
+  }
+}
+
+function registerServiceWorker() {
+  if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+}
+
+initStaticChromeIcons();
+handleStartupUrlParams();
+initEventListeners();
+renderView();
+probeBridgeSilently();
+registerServiceWorker();
+if (isSyncConfigured(cloud.config) && cloud.status !== 'syncing') {
+  runCloudSync({ silent: true });
+}
