@@ -234,3 +234,16 @@ Alto's Odyssey × Studio Ghibli dusk sanctuary backdrop paired with ultra-transl
 3. **Mindset:** **4-World Realm Switcher** (`Clearing | Grove | Homestead | Valley`) persisting via `setSanctuaryWorld`, **Bhagavad Gita Wisdom Constellation** (6 floating frosted bubbles illuminating an *Instrument Serif* reading card with practical understanding & Strength Action), compact **Reading Session** card (`+15m`, `+10p`, editable title & articles), prominent **`Start Antigravity Session`** CTA (copies live `buildAntigravitySessionBrief`), and collapsed **`Past Reflections & GDocs Sync`** drawer retaining 100% of Bear journaling, archive, lens affinity, and agentic image inbox features.
 4. **Arcs:** Header `Arcs` *Growth* + `View World` eye pill + `Xh TOTAL`, **Apple Watch Concentric Activity Rings** (`Academics & DSA`, `Commitments`, `Vitality / Gym`), clearly labeled **`HOURS DEVOTED`** stacked bar graph (`8h / 4h / 0h` Y-axis ticks & dashed gridlines), 3 Priority Objective cards with `+ Add Objective`, single-line Vestaboard **`SUNSETS`** split-flap strip, and collapsed `Milestones, Guardrails & .ics Import` drawer.
 5. **System:** Quiet 4-row translucent glass accordion menu (`Cloud Sync & Pairing`, `Schedule & Free Blocks`, `Antigravity & MCP Bridge`, `iOS Kit, Preferences & Vault`) preserving 100% of Cloud Sync, QR pairing, Timetable, MCP/Patch, Scriptable, Sound/Theme, and Backup/Restore.
+
+---
+
+## 8. Dual-Engine Living Sanctuary (Path B Depth Parallax + Path A 3D Orbit Island)
+
+- **Path B — Live WebGL1 Depth-Map Parallax (`src/sanctuary_depth.js`):**
+  - Zero-dependency `<canvas id="sanctuary-depth-canvas">` rendering 4 photorealistic 9:16 plates (`780×1688`) paired with smooth grayscale depth maps (`*_depth.jpg`, `390×844`).
+  - `1.07x` overscan + clamped UV coords, smooth crossfade across worlds, 9-tap disc bokeh blur (bypassed cleanly to sharp single tap when `View World` reveals Depth Cinema), GPU golden fireflies scaled by `tendedToday`, dusk/paper twilight scrim, pointer/swipe/tilt parallax, `dpr <= 1.5`, auto-pause on `document.hidden` / `prefers-reduced-motion`, and seamless fallback to dual `<img>` layers if WebGL is unavailable.
+- **Path A — Strictly Lazy-Loaded 3D Orbit Island (`src/sanctuary_3d.js` + `vendor/three/*`):**
+  - Official Three.js `0.170.0` ES modules bundled offline with zero bare `'three'` specifiers, zero Draco WASM, and zero runtime CDN URLs.
+  - Dynamically imported ONLY when the user taps **`3D Island`** inside `Arcs -> View World`; loads `./assets/models/sanctuary_island.glb` (Japanese-Himalayan Cedar Island with `tree_stage_1..4`, cedar farmhouse shoji glow, brook, garden, toro lanterns, animals, couple & child, and dusk clouds).
+  - Full 360° damped `OrbitControls` (clamped polar angle), golden-hour `ACESFilmicToneMapping` lighting, 3D firefly particle system, live QuestOS metric binding, `Reset` camera button, and complete GPU/DOM `dispose()` on exit or tab switch.
+- **Service Worker (`quest-os-v4-depth-3d`):** Precaches `sanctuary_depth.js` + the 4 tiny depth maps (`*_depth.jpg`); lazy-caches `vendor/three/*`, `sanctuary_3d.js`, and `sanctuary_island.glb` on first use.

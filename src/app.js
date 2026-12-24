@@ -25,6 +25,8 @@ import {
   applySpontaneousDetour,
   buildAntigravitySessionBrief,
   compileAntigravityContextMarkdown,
+  computePriorityRings,
+  computeSanctuaryProgress,
   createSeedState,
   deleteCalendarEvent,
   deleteJournalEntry,
@@ -102,6 +104,7 @@ import {
   playRankUp,
   playSoftTap,
 } from './audio.js';
+import { createSanctuaryDepthEngine } from './sanctuary_depth.js';
 import {
   renderAddEventSheet,
   renderAddPillarObjectiveSheet,
@@ -153,6 +156,7 @@ const ui = {
   activeGitaId: GITA_WISDOM_BUBBLES[0]?.id || 'karma_2_47',
   openFocusPicker: false,
   arcsWorldRevealed: false,
+  worldViewMode: 'depth', // 'depth' | '3d'
   captureDraft: '',
   stoicDeckIndex: 0,
   stoicDeckDraft: {},
@@ -213,6 +217,9 @@ let activeBgLayer = 'a';
 let activeBgWorldId = 'seeded_clearing';
 let swipeStartX = null;
 let carouselAnimating = false;
+let depthEngine = null;
+let sanctuary3D = null;
+let sanctuary3DLoading = false;
 
 function createBlankJournalDraft() {
   return {
@@ -256,6 +263,126 @@ function resolveTabBackdropWorld() {
   return 'seeded_clearing';
 }
 
+function getSanctuaryMetrics() {
+  const ringData = computePriorityRings(state, refDate);
+  const progress = computeSanctuaryProgress(state, refDate);
+  const byId = Object.fromEntries((ringData.rings || []).map((r) => [r.id, r]));
+  return {
+    dsaPct: byId.dsa?.pct ?? 60,
+    commitmentsPct: byId.commitments?.pct ?? 55,
+    vitalityPct: byId.vitality?.pct ?? 80,
+    tendedToday: progress.tendedToday || 1,
+    chapterIndex: progress.chapterIndex ?? 2,
+  };
+}
+
+function initDepthEngine() {
+  if (depthEngine) return depthEngine;
+  const canvas = document.getElementById('sanctuary-depth-canvas');
+  const backdrop = document.getElementById('sanctuary-backdrop');
+  if (!canvas) return null;
+  try {
+    const engine = createSanctuaryDepthEngine(canvas);
+    if (engine && engine.ok) {
+      depthEngine = engine;
+      if (backdrop) backdrop.classList.add('has-depth-webgl');
+    } else {
+      depthEngine = { ok: false };
+    }
+  } catch {
+    depthEngine = { ok: false };
+  }
+  return depthEngine;
+}
+
+function disposeSanctuary3D() {
+  sanctuary3DLoading = false;
+  if (sanctuary3D) {
+    try {
+      sanctuary3D.dispose();
+    } catch {}
+    sanctuary3D = null;
+  }
+  const overlay = document.getElementById('sanctuary-3d-overlay');
+  if (overlay) {
+    overlay.hidden = true;
+    overlay.innerHTML = '';
+  }
+  const statusEl = document.getElementById('sanctuary-3d-status');
+  if (statusEl) statusEl.hidden = true;
+  if (depthEngine && depthEngine.ok) {
+    depthEngine.resume();
+  }
+}
+
+async function enterSanctuary3D() {
+  const overlay = document.getElementById('sanctuary-3d-overlay');
+  const statusEl = document.getElementById('sanctuary-3d-status');
+  if (!overlay || sanctuary3D || sanctuary3DLoading) return;
+  sanctuary3DLoading = true;
+  overlay.hidden = false;
+  if (statusEl) {
+    statusEl.textContent = 'Loading 3D Island...';
+    statusEl.hidden = false;
+  }
+  if (depthEngine && depthEngine.ok) depthEngine.pause();
+
+  try {
+    const { mountSanctuary3D } = await import('./sanctuary_3d.js');
+    // Guard against user exiting View World while lazy bundle loaded
+    if (!(ui.activeTab === 'arcs' && ui.arcsWorldRevealed && ui.worldViewMode === '3d')) {
+      sanctuary3DLoading = false;
+      overlay.hidden = true;
+      if (statusEl) statusEl.hidden = true;
+      if (depthEngine && depthEngine.ok) depthEngine.resume();
+      return;
+    }
+    const ctrl = await mountSanctuary3D(overlay, {
+      glbUrl: './assets/models/sanctuary_island.glb',
+      stateMetrics: getSanctuaryMetrics(),
+      theme: state.profile?.theme === 'light' ? 'light' : 'dark',
+    });
+    if (!(ui.activeTab === 'arcs' && ui.arcsWorldRevealed && ui.worldViewMode === '3d')) {
+      ctrl.dispose();
+      sanctuary3DLoading = false;
+      overlay.hidden = true;
+      if (statusEl) statusEl.hidden = true;
+      if (depthEngine && depthEngine.ok) depthEngine.resume();
+      return;
+    }
+    sanctuary3D = ctrl;
+    sanctuary3DLoading = false;
+    if (statusEl) statusEl.hidden = true;
+  } catch (err) {
+    sanctuary3DLoading = false;
+    if (statusEl) statusEl.hidden = true;
+    overlay.hidden = true;
+    ui.worldViewMode = 'depth';
+    if (depthEngine && depthEngine.ok) depthEngine.resume();
+    syncSanctuaryBackdrop();
+    showToast('3D Island unavailable — switched to Depth Cinema.');
+  }
+}
+
+function syncWorldViewControls() {
+  const revealed = ui.activeTab === 'arcs' && ui.arcsWorldRevealed;
+  const returnWrap = document.getElementById('return-world-wrap');
+  const depthBtn = document.getElementById('world-mode-depth');
+  const mode3dBtn = document.getElementById('world-mode-3d');
+  const resetBtn = document.getElementById('world-reset-btn');
+  if (returnWrap) returnWrap.hidden = !revealed;
+  const is3d = revealed && ui.worldViewMode === '3d';
+  if (depthBtn) {
+    depthBtn.classList.toggle('is-active', !is3d);
+    depthBtn.setAttribute('aria-selected', String(!is3d));
+  }
+  if (mode3dBtn) {
+    mode3dBtn.classList.toggle('is-active', is3d);
+    mode3dBtn.setAttribute('aria-selected', String(is3d));
+  }
+  if (resetBtn) resetBtn.hidden = !is3d;
+}
+
 function syncSanctuaryBackdrop() {
   const backdrop = document.getElementById('sanctuary-backdrop');
   const layerWrap = document.getElementById('sanctuary-layer-wrap');
@@ -265,31 +392,53 @@ function syncSanctuaryBackdrop() {
 
   const targetWorldId = resolveTabBackdropWorld();
   const world = SANCTUARY_WORLDS.find((w) => w.id === targetWorldId) || SANCTUARY_WORLDS[0];
+  const depthUrl = world.image.replace(/\.jpg$/, '_depth.jpg');
+  const revealed = ui.activeTab === 'arcs' && ui.arcsWorldRevealed;
+  const theme = state.profile?.theme === 'light' ? 'light' : 'dark';
 
   backdrop.dataset.tab = ui.activeTab;
   backdrop.dataset.world = world.id;
 
   const parallaxX = ui.activeTab === 'today' ? -(ui.todaySlide * 14) : 0;
-  const scaleVal = ui.activeTab === 'arcs' && ui.arcsWorldRevealed ? 1 : 1.06;
+  const scaleVal = revealed ? 1 : 1.06;
   if (layerWrap) {
     layerWrap.style.transform = `translateX(${parallaxX}px) scale(${scaleVal})`;
   }
 
-  document.body.classList.toggle('is-world-revealed', ui.activeTab === 'arcs' && ui.arcsWorldRevealed);
-  const returnWrap = document.getElementById('return-world-wrap');
-  if (returnWrap) {
-    returnWrap.hidden = !(ui.activeTab === 'arcs' && ui.arcsWorldRevealed);
+  document.body.classList.toggle('is-world-revealed', revealed);
+  syncWorldViewControls();
+
+  // Drive Path B WebGL1 Depth Parallax engine
+  const engine = initDepthEngine();
+  if (engine && engine.ok) {
+    const progress = computeSanctuaryProgress(state, refDate);
+    engine.setWorld(world.id, world.image, depthUrl);
+    engine.setTheme(theme);
+    engine.setRevealed(revealed && ui.worldViewMode === 'depth');
+    engine.setSwipeOffset(ui.activeTab === 'today' ? (ui.todaySlide - 1) * 0.55 : 0);
+    engine.setIntensity(Math.min(1, Math.max(0.22, (progress.tendedToday || 1) / 5)));
+    if (revealed && ui.worldViewMode === '3d') engine.pause();
+    else engine.resume();
   }
 
-  if (world.id === activeBgWorldId) return;
+  // Keep fallback <img> layers in sync
+  if (world.id !== activeBgWorldId) {
+    const incoming = activeBgLayer === 'a' ? imgB : imgA;
+    const outgoing = activeBgLayer === 'a' ? imgA : imgB;
+    incoming.src = world.image;
+    incoming.classList.add('is-active');
+    outgoing.classList.remove('is-active');
+    activeBgLayer = activeBgLayer === 'a' ? 'b' : 'a';
+    activeBgWorldId = world.id;
+  }
 
-  const incoming = activeBgLayer === 'a' ? imgB : imgA;
-  const outgoing = activeBgLayer === 'a' ? imgA : imgB;
-  incoming.src = world.image;
-  incoming.classList.add('is-active');
-  outgoing.classList.remove('is-active');
-  activeBgLayer = activeBgLayer === 'a' ? 'b' : 'a';
-  activeBgWorldId = world.id;
+  // Clean up Path A 3D Island when leaving Arcs View World or switching back to Depth
+  if (!revealed || ui.worldViewMode !== '3d') {
+    if (sanctuary3D || sanctuary3DLoading) disposeSanctuary3D();
+  } else if (sanctuary3D) {
+    sanctuary3D.setTheme(theme);
+    sanctuary3D.updateMetrics(getSanctuaryMetrics());
+  }
 }
 
 async function runCloudSync({ silent = false } = {}) {
@@ -833,7 +982,11 @@ async function handleAction(action, target) {
         syncJournalDraftFromDOM();
         ui.activeTab = next;
         ui.openFocusPicker = false;
-        if (next !== 'arcs') ui.arcsWorldRevealed = false;
+        if (next !== 'arcs') {
+          ui.arcsWorldRevealed = false;
+          ui.worldViewMode = 'depth';
+          disposeSanctuary3D();
+        }
         playSoftTap(isMuted());
         renderView();
       }
@@ -1447,8 +1600,34 @@ async function handleAction(action, target) {
     /* Arcs Actions */
     case 'toggle-view-world': {
       ui.arcsWorldRevealed = !ui.arcsWorldRevealed;
+      if (!ui.arcsWorldRevealed) {
+        ui.worldViewMode = 'depth';
+        disposeSanctuary3D();
+      }
       playSoftTap(isMuted());
       renderView();
+      break;
+    }
+
+    case 'set-world-view-mode': {
+      const mode = target.dataset.viewMode === '3d' ? '3d' : 'depth';
+      if (ui.worldViewMode === mode && (mode === 'depth' || sanctuary3D || sanctuary3DLoading)) break;
+      ui.worldViewMode = mode;
+      playSoftTap(isMuted());
+      syncSanctuaryBackdrop();
+      if (mode === '3d') {
+        enterSanctuary3D();
+      } else {
+        disposeSanctuary3D();
+      }
+      break;
+    }
+
+    case 'reset-3d-camera': {
+      if (sanctuary3D) {
+        playSoftTap(isMuted());
+        sanctuary3D.resetCamera();
+      }
       break;
     }
 
@@ -1903,6 +2082,7 @@ function initEventListeners() {
     playSoftTap(isMuted());
     persist();
     updateTopChrome();
+    syncSanctuaryBackdrop();
     if (ui.activeTab === 'system' && ui.systemSection === 'kit') renderView();
     showToast(state.profile.theme === 'light' ? 'Are.na Warm Paper Light active.' : 'Living Sanctuary Dark active.');
   });
@@ -1915,7 +2095,11 @@ function initEventListeners() {
     syncJournalDraftFromDOM();
     ui.activeTab = btn.dataset.tab;
     ui.openFocusPicker = false;
-    if (ui.activeTab !== 'arcs') ui.arcsWorldRevealed = false;
+    if (ui.activeTab !== 'arcs') {
+      ui.arcsWorldRevealed = false;
+      ui.worldViewMode = 'depth';
+      disposeSanctuary3D();
+    }
     playSoftTap(isMuted());
     renderView();
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -1934,6 +2118,8 @@ function initEventListeners() {
         renderView();
       } else if (ui.arcsWorldRevealed) {
         ui.arcsWorldRevealed = false;
+        ui.worldViewMode = 'depth';
+        disposeSanctuary3D();
         renderView();
       }
     }

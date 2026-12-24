@@ -31,14 +31,18 @@
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <!-- Full-Bleed Blurred Living Sanctuary Backdrop -->
+  <!-- Full-Bleed Living Sanctuary Backdrop (Path B WebGL1 Depth Parallax + Fallback Crossfade) -->
   <div id="sanctuary-backdrop" class="sanctuary-backdrop" aria-hidden="true">
     <div class="sanctuary-layer-wrap" id="sanctuary-layer-wrap">
       <img id="sanctuary-img-a" class="sanctuary-img is-active" src="./assets/worlds/seeded_clearing.jpg" alt="" decoding="async" />
       <img id="sanctuary-img-b" class="sanctuary-img" src="" alt="" decoding="async" />
     </div>
+    <canvas id="sanctuary-depth-canvas" class="sanctuary-depth-canvas"></canvas>
     <div class="sanctuary-scrim"></div>
   </div>
+
+  <!-- Path A: Strictly Lazy-Loaded 3D Orbit Island Container (Arcs View World only) -->
+  <div id="sanctuary-3d-overlay" class="sanctuary-3d-overlay" hidden></div>
 
   <div class="app-shell" id="app-shell">
     <header class="v4-topbar ui-fade" id="v4-topbar">
@@ -65,12 +69,20 @@
     <main id="view-root" class="view-root" aria-live="polite"></main>
   </div>
 
-  <!-- Floating Return to Arcs Pill (shown only in Arcs View World mode) -->
+  <!-- Floating View World Controls (Depth Cinema | 3D Island | Return to Arcs) -->
   <div id="return-world-wrap" class="return-world-wrap" hidden>
-    <button type="button" class="return-world-btn" id="return-world-btn" data-action="toggle-view-world">
-      <span id="return-world-icon"></span>
-      <span>Return to Arcs</span>
-    </button>
+    <div id="sanctuary-3d-status" class="sanctuary-3d-status" hidden>Loading 3D Island...</div>
+    <div class="world-view-controls">
+      <div class="world-mode-switcher" role="tablist" aria-label="World view mode">
+        <button type="button" role="tab" class="world-mode-btn is-active" id="world-mode-depth" data-action="set-world-view-mode" data-view-mode="depth" aria-selected="true">Depth</button>
+        <button type="button" role="tab" class="world-mode-btn" id="world-mode-3d" data-action="set-world-view-mode" data-view-mode="3d" aria-selected="false">3D Island</button>
+      </div>
+      <button type="button" class="world-reset-btn" id="world-reset-btn" data-action="reset-3d-camera" title="Reset camera angle" hidden>Reset</button>
+      <button type="button" class="return-world-btn" id="return-world-btn" data-action="toggle-view-world">
+        <span id="return-world-icon"></span>
+        <span>Return</span>
+      </button>
+    </div>
   </div>
 
   <nav class="tab-dock ui-fade" id="tab-dock" aria-label="Primary navigation">

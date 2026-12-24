@@ -6718,6 +6718,154 @@ body {
   }
 }
 
+/* Quest title breathing room (zero awkward truncation) */
+.v4-quest-item {
+  gap: 8px;
+  padding: 9px 10px;
+}
+
+.v4-quest-title {
+  font-size: 0.82rem;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.24;
+}
+
+/* Live Path B WebGL1 Depth Parallax Canvas */
+.sanctuary-depth-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 420ms ease;
+}
+
+.sanctuary-backdrop.has-depth-webgl .sanctuary-depth-canvas {
+  opacity: 1;
+}
+
+.sanctuary-backdrop.has-depth-webgl .sanctuary-layer-wrap {
+  opacity: 0;
+  transition: opacity 420ms ease;
+}
+
+/* Scrim softens when shader renders its own golden-dusk atmosphere */
+.sanctuary-backdrop.has-depth-webgl .sanctuary-scrim {
+  opacity: 0.28;
+}
+
+body.is-world-revealed .sanctuary-backdrop.has-depth-webgl .sanctuary-scrim {
+  opacity: 0;
+}
+
+/* Path A: Lazy-loaded 3D Orbit Island Fullscreen Overlay */
+.sanctuary-3d-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  touch-action: none;
+  background: var(--bg);
+}
+
+.sanctuary-3d-overlay canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/* Floating View World Controls Bar (Depth | 3D Island | Reset | Return) */
+.return-world-wrap {
+  position: fixed;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 22px);
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 24px);
+}
+
+.sanctuary-3d-status {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--amber-border);
+  background: var(--glass-tint);
+  color: var(--amber);
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.05em;
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+}
+
+.world-view-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.world-mode-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--glass-tint);
+  backdrop-filter: blur(26px) saturate(165%);
+  -webkit-backdrop-filter: blur(26px) saturate(165%);
+  box-shadow: var(--shadow-panel);
+}
+
+.world-mode-btn {
+  padding: 7px 11px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  border: 1px solid transparent;
+  transition: color 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+}
+
+.world-mode-btn.is-active {
+  color: var(--amber);
+  border-color: var(--amber-border);
+  background: var(--dock-active-bg);
+}
+
+.world-reset-btn {
+  padding: 9px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--glass-tint);
+  color: var(--ink-secondary);
+  font-size: 0.74rem;
+  font-weight: 500;
+  backdrop-filter: blur(26px) saturate(165%);
+  -webkit-backdrop-filter: blur(26px) saturate(165%);
+  white-space: nowrap;
+}
+
+.world-reset-btn:hover {
+  color: var(--ink);
+  border-color: var(--amber-border);
+}
+
+/* Tighter Today stack when advance reminder banner shows */
+.v4-today-stack {
+  gap: 12px;
+}
+
 /* Ensure zero horizontal overflow on 390px screens */
 @media (max-width: 400px) {
   .v4-hero-display {
