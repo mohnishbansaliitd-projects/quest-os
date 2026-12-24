@@ -1,8 +1,7 @@
-// QuestOS v4 — Offline-First Cache-First Service Worker ("Living Sanctuary + Depth/3D")
+// QuestOS v5 — Offline-First Cache-First Service Worker ("Blender Voxel Farmhouse Sanctuary")
 // Strictly bypasses /api/*, /media/*, and cross-origin api.github.com so live sync never goes stale.
-// Lazy 3D assets (vendor/three/*, src/sanctuary_3d.js, assets/models/*.glb) are runtime-cached on first use.
 
-const CACHE_NAME = 'quest-os-v4-depth-3d';
+const CACHE_NAME = 'quest-os-v5-blender-cycles-ibl';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
@@ -12,6 +11,8 @@ const PRECACHE_ASSETS = [
   './fonts/InstrumentSerif-Italic.woff2',
   './fonts/Geist-Variable.woff2',
   './fonts/GeistMono-Variable.woff2',
+  './assets/models/sky_dusk_env.jpg',
+  './assets/models/sky_day_env.jpg',
   './assets/worlds/seeded_clearing.jpg',
   './assets/worlds/seeded_clearing_depth.jpg',
   './assets/worlds/sunlit_grove.jpg',
@@ -24,6 +25,7 @@ const PRECACHE_ASSETS = [
   './src/icons.js',
   './src/components.js',
   './src/sanctuary_depth.js',
+  './src/sanctuary_3d.js',
   './src/audio.js',
   './src/agent_bridge.js',
   './src/storage.js',

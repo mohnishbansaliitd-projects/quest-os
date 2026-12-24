@@ -25,6 +25,7 @@ import {
   applySpontaneousDetour,
   buildAntigravitySessionBrief,
   compileAntigravityContextMarkdown,
+  computeFarmhouseStatus,
   computePriorityRings,
   computeSanctuaryProgress,
   createSeedState,
@@ -34,6 +35,7 @@ import {
   deleteScheduleSlot,
   dismissReminder,
   ensureDayLog,
+  feedSanctuaryAnimals,
   formatWeekdayDate,
   getDailyPhilosophyPrompt,
   getDayKeyFromISO,
@@ -49,6 +51,7 @@ import {
   markNightlyShutdownDone,
   markQuestSlipped,
   minutesToTime,
+  nurtureFamilyHearth,
   resolveInboxMediaItem,
   rollbackLastPatch,
   setContextMode,
@@ -68,6 +71,7 @@ import {
   updateScheduleSlot,
   updateSunsetProgress,
   validateQuestOSPatch,
+  waterSanctuaryPlants,
 } from './model.js';
 import {
   LocalBridgeAdapter,
@@ -123,6 +127,7 @@ import {
   renderSlipSheet,
   renderSystemView,
   renderTodayView,
+  renderWorldHudHTML,
 } from './components.js';
 
 const VALID_TABS = new Set(['today', 'focus', 'mindset', 'arcs', 'system']);
@@ -156,7 +161,10 @@ const ui = {
   activeGitaId: GITA_WISDOM_BUBBLES[0]?.id || 'karma_2_47',
   openFocusPicker: false,
   arcsWorldRevealed: false,
-  worldViewMode: 'depth', // 'depth' | '3d'
+  worldViewMode: '3d', // 'depth' | '3d'
+  activeWorldZone: 'overview',
+  sidePanelCollapsed: false,
+  mobileWorldOpen: false,
   captureDraft: '',
   stoicDeckIndex: 0,
   stoicDeckDraft: {},
@@ -266,6 +274,7 @@ function resolveTabBackdropWorld() {
 function getSanctuaryMetrics() {
   const ringData = computePriorityRings(state, refDate);
   const progress = computeSanctuaryProgress(state, refDate);
+  const farm = computeFarmhouseStatus(state, refDate);
   const byId = Object.fromEntries((ringData.rings || []).map((r) => [r.id, r]));
   return {
     dsaPct: byId.dsa?.pct ?? 60,
@@ -273,7 +282,49 @@ function getSanctuaryMetrics() {
     vitalityPct: byId.vitality?.pct ?? 80,
     tendedToday: progress.tendedToday || 1,
     chapterIndex: progress.chapterIndex ?? 2,
+    cropHydrationPct: farm.cropHydrationPct,
+    cropStage: farm.cropStage,
+    unlockedHorses: farm.unlockedHorses,
+    unlockedSheep: farm.unlockedSheep,
+    chickenCount: farm.chickenCount,
+    familyLevel: farm.familyLevel,
+    hearthWarmth: farm.familyLovePct,
   };
+}
+
+function isDesktopSideBySide() {
+  return typeof window !== 'undefined' && window.innerWidth >= 768;
+}
+
+function getDesktopPanelOffsetPx() {
+  if (!isDesktopSideBySide() || ui.sidePanelCollapsed) return 0;
+  return window.innerWidth >= 1100 ? 440 : 386;
+}
+
+function isInteractiveWorldVisible() {
+  if (isDesktopSideBySide()) return true;
+  return Boolean(ui.mobileWorldOpen || (ui.activeTab === 'arcs' && ui.arcsWorldRevealed && ui.worldViewMode === '3d'));
+}
+
+function renderWorldHud() {
+  const stage = document.getElementById('world-stage-hud');
+  const topEl = document.getElementById('world-top-hud');
+  const inspEl = document.getElementById('world-inspector-slot');
+  if (!stage || !topEl || !inspEl) return;
+
+  const show = isInteractiveWorldVisible();
+  stage.hidden = !show;
+  if (!show) return;
+
+  const { topBarHtml, inspectorHtml } = renderWorldHudHTML({
+    state,
+    refDate,
+    focus,
+    ui,
+    isDesktop: isDesktopSideBySide(),
+  });
+  topEl.innerHTML = topBarHtml;
+  inspEl.innerHTML = inspectorHtml;
 }
 
 function initDepthEngine() {
@@ -310,7 +361,7 @@ function disposeSanctuary3D() {
   }
   const statusEl = document.getElementById('sanctuary-3d-status');
   if (statusEl) statusEl.hidden = true;
-  if (depthEngine && depthEngine.ok) {
+  if (depthEngine && depthEngine.ok && !isInteractiveWorldVisible()) {
     depthEngine.resume();
   }
 }
@@ -318,19 +369,25 @@ function disposeSanctuary3D() {
 async function enterSanctuary3D() {
   const overlay = document.getElementById('sanctuary-3d-overlay');
   const statusEl = document.getElementById('sanctuary-3d-status');
-  if (!overlay || sanctuary3D || sanctuary3DLoading) return;
+  if (!overlay) return;
+  if (sanctuary3D) {
+    overlay.hidden = false;
+    sanctuary3D.setSidePanelOffset(getDesktopPanelOffsetPx());
+    sanctuary3D.updateMetrics(getSanctuaryMetrics());
+    return;
+  }
+  if (sanctuary3DLoading) return;
   sanctuary3DLoading = true;
   overlay.hidden = false;
   if (statusEl) {
-    statusEl.textContent = 'Loading 3D Island...';
+    statusEl.textContent = 'Loading 3D Farmhouse...';
     statusEl.hidden = false;
   }
   if (depthEngine && depthEngine.ok) depthEngine.pause();
 
   try {
     const { mountSanctuary3D } = await import('./sanctuary_3d.js');
-    // Guard against user exiting View World while lazy bundle loaded
-    if (!(ui.activeTab === 'arcs' && ui.arcsWorldRevealed && ui.worldViewMode === '3d')) {
+    if (!isInteractiveWorldVisible()) {
       sanctuary3DLoading = false;
       overlay.hidden = true;
       if (statusEl) statusEl.hidden = true;
@@ -341,8 +398,13 @@ async function enterSanctuary3D() {
       glbUrl: './assets/models/sanctuary_island.glb',
       stateMetrics: getSanctuaryMetrics(),
       theme: state.profile?.theme === 'light' ? 'light' : 'dark',
+      onSelectZone: (zoneId) => {
+        ui.activeWorldZone = zoneId || 'overview';
+        playSoftTap(isMuted());
+        renderWorldHud();
+      },
     });
-    if (!(ui.activeTab === 'arcs' && ui.arcsWorldRevealed && ui.worldViewMode === '3d')) {
+    if (!isInteractiveWorldVisible()) {
       ctrl.dispose();
       sanctuary3DLoading = false;
       overlay.hidden = true;
@@ -351,36 +413,28 @@ async function enterSanctuary3D() {
       return;
     }
     sanctuary3D = ctrl;
+    sanctuary3D.setSidePanelOffset(getDesktopPanelOffsetPx());
+    if (ui.activeWorldZone && ui.activeWorldZone !== 'overview') {
+      sanctuary3D.focusZone(ui.activeWorldZone);
+    }
     sanctuary3DLoading = false;
     if (statusEl) statusEl.hidden = true;
   } catch (err) {
     sanctuary3DLoading = false;
     if (statusEl) statusEl.hidden = true;
     overlay.hidden = true;
-    ui.worldViewMode = 'depth';
+    if (!isDesktopSideBySide()) {
+      ui.mobileWorldOpen = false;
+      ui.worldViewMode = 'depth';
+    }
     if (depthEngine && depthEngine.ok) depthEngine.resume();
-    syncSanctuaryBackdrop();
-    showToast('3D Island unavailable — switched to Depth Cinema.');
+    renderWorldHud();
+    showToast('3D Farmhouse unavailable — switched to Depth Cinema.');
   }
 }
 
 function syncWorldViewControls() {
-  const revealed = ui.activeTab === 'arcs' && ui.arcsWorldRevealed;
-  const returnWrap = document.getElementById('return-world-wrap');
-  const depthBtn = document.getElementById('world-mode-depth');
-  const mode3dBtn = document.getElementById('world-mode-3d');
-  const resetBtn = document.getElementById('world-reset-btn');
-  if (returnWrap) returnWrap.hidden = !revealed;
-  const is3d = revealed && ui.worldViewMode === '3d';
-  if (depthBtn) {
-    depthBtn.classList.toggle('is-active', !is3d);
-    depthBtn.setAttribute('aria-selected', String(!is3d));
-  }
-  if (mode3dBtn) {
-    mode3dBtn.classList.toggle('is-active', is3d);
-    mode3dBtn.setAttribute('aria-selected', String(is3d));
-  }
-  if (resetBtn) resetBtn.hidden = !is3d;
+  renderWorldHud();
 }
 
 function syncSanctuaryBackdrop() {
@@ -393,32 +447,40 @@ function syncSanctuaryBackdrop() {
   const targetWorldId = resolveTabBackdropWorld();
   const world = SANCTUARY_WORLDS.find((w) => w.id === targetWorldId) || SANCTUARY_WORLDS[0];
   const depthUrl = world.image.replace(/\.jpg$/, '_depth.jpg');
-  const revealed = ui.activeTab === 'arcs' && ui.arcsWorldRevealed;
+  const desktopWorld = isDesktopSideBySide();
+  const mobileWorld = !desktopWorld && Boolean(ui.mobileWorldOpen || (ui.activeTab === 'arcs' && ui.arcsWorldRevealed));
+  const worldActive = desktopWorld || mobileWorld;
   const theme = state.profile?.theme === 'light' ? 'light' : 'dark';
 
   backdrop.dataset.tab = ui.activeTab;
   backdrop.dataset.world = world.id;
 
   const parallaxX = ui.activeTab === 'today' ? -(ui.todaySlide * 14) : 0;
-  const scaleVal = revealed ? 1 : 1.06;
+  const scaleVal = mobileWorld ? 1 : 1.06;
   if (layerWrap) {
     layerWrap.style.transform = `translateX(${parallaxX}px) scale(${scaleVal})`;
   }
 
-  document.body.classList.toggle('is-world-revealed', revealed);
+  document.body.classList.toggle('is-desktop-world', desktopWorld);
+  document.body.classList.toggle('is-panel-collapsed', desktopWorld && Boolean(ui.sidePanelCollapsed));
+  document.body.classList.toggle('is-mobile-world', mobileWorld);
+  document.body.classList.toggle('is-world-revealed', mobileWorld);
   syncWorldViewControls();
 
-  // Drive Path B WebGL1 Depth Parallax engine
-  const engine = initDepthEngine();
-  if (engine && engine.ok) {
-    const progress = computeSanctuaryProgress(state, refDate);
-    engine.setWorld(world.id, world.image, depthUrl);
-    engine.setTheme(theme);
-    engine.setRevealed(revealed && ui.worldViewMode === 'depth');
-    engine.setSwipeOffset(ui.activeTab === 'today' ? (ui.todaySlide - 1) * 0.55 : 0);
-    engine.setIntensity(Math.min(1, Math.max(0.22, (progress.tendedToday || 1) / 5)));
-    if (revealed && ui.worldViewMode === '3d') engine.pause();
-    else engine.resume();
+  // Drive Path B WebGL1 Depth Parallax ONLY when 3D Farmhouse World is NOT active
+  if (!worldActive) {
+    const engine = initDepthEngine();
+    if (engine && engine.ok) {
+      const progress = computeSanctuaryProgress(state, refDate);
+      engine.setWorld(world.id, world.image, depthUrl);
+      engine.setTheme(theme);
+      engine.setRevealed(false);
+      engine.setSwipeOffset(ui.activeTab === 'today' ? (ui.todaySlide - 1) * 0.55 : 0);
+      engine.setIntensity(Math.min(1, Math.max(0.22, (progress.tendedToday || 1) / 5)));
+      engine.resume();
+    }
+  } else if (depthEngine && depthEngine.ok) {
+    depthEngine.pause();
   }
 
   // Keep fallback <img> layers in sync
@@ -432,12 +494,17 @@ function syncSanctuaryBackdrop() {
     activeBgWorldId = world.id;
   }
 
-  // Clean up Path A 3D Island when leaving Arcs View World or switching back to Depth
-  if (!revealed || ui.worldViewMode !== '3d') {
-    if (sanctuary3D || sanctuary3DLoading) disposeSanctuary3D();
-  } else if (sanctuary3D) {
-    sanctuary3D.setTheme(theme);
-    sanctuary3D.updateMetrics(getSanctuaryMetrics());
+  // Mount or update interactive 3D Minecraft Farmhouse World
+  if (worldActive) {
+    if (sanctuary3D) {
+      sanctuary3D.setTheme(theme);
+      sanctuary3D.updateMetrics(getSanctuaryMetrics());
+      sanctuary3D.setSidePanelOffset(getDesktopPanelOffsetPx());
+    } else {
+      enterSanctuary3D();
+    }
+  } else if (sanctuary3D || sanctuary3DLoading) {
+    disposeSanctuary3D();
   }
 }
 
@@ -769,12 +836,16 @@ function formatSec(totalSeconds) {
 }
 
 function updateFocusLiveDOM() {
+  const displaySec = focus.mode === 'flow' ? focus.elapsedSec : focus.remainingSec;
+  const worldClockEl = document.getElementById('world-focus-clock');
+  if (worldClockEl) {
+    worldClockEl.innerHTML = `${icon('target', 12)} Studying · ${formatSec(displaySec)}`;
+  }
   if (ui.activeTab !== 'focus') return;
   const clockEl = document.getElementById('focus-clock');
   const barEl = document.getElementById('focus-linear-fill');
   const eyebrowEl = document.getElementById('focus-eyebrow');
   const totalSec = focus.mode === 'flow' ? Math.max(1, focus.elapsedSec) : Math.max(1, focus.plannedMin * 60);
-  const displaySec = focus.mode === 'flow' ? focus.elapsedSec : focus.remainingSec;
   const pct =
     focus.mode === 'flow'
       ? Math.min(100, Math.round((focus.elapsedSec / 3600) * 100))
@@ -982,14 +1053,117 @@ async function handleAction(action, target) {
         syncJournalDraftFromDOM();
         ui.activeTab = next;
         ui.openFocusPicker = false;
-        if (next !== 'arcs') {
+        if (next !== 'arcs' && !isDesktopSideBySide()) {
           ui.arcsWorldRevealed = false;
-          ui.worldViewMode = 'depth';
-          disposeSanctuary3D();
         }
         playSoftTap(isMuted());
         renderView();
       }
+      break;
+    }
+
+    /* v5 Interactive 3D Farmhouse World Actions */
+    case 'open-mobile-world': {
+      ui.mobileWorldOpen = true;
+      ui.worldViewMode = '3d';
+      ui.activeWorldZone = 'overview';
+      playSoftTap(isMuted());
+      syncSanctuaryBackdrop();
+      break;
+    }
+
+    case 'close-mobile-world': {
+      ui.mobileWorldOpen = false;
+      ui.arcsWorldRevealed = false;
+      ui.activeWorldZone = 'overview';
+      playSoftTap(isMuted());
+      disposeSanctuary3D();
+      syncSanctuaryBackdrop();
+      renderView();
+      break;
+    }
+
+    case 'toggle-side-panel': {
+      ui.sidePanelCollapsed = !ui.sidePanelCollapsed;
+      playSoftTap(isMuted());
+      syncSanctuaryBackdrop();
+      break;
+    }
+
+    case 'world-focus-zone': {
+      const nextZone = target.dataset.zone || 'overview';
+      ui.activeWorldZone = nextZone;
+      playSoftTap(isMuted());
+      if (sanctuary3D) sanctuary3D.focusZone(nextZone);
+      renderWorldHud();
+      break;
+    }
+
+    case 'world-water-plants': {
+      const res = waterSanctuaryPlants(state, refDate);
+      if (res.ok) {
+        commitState(res);
+        playQuestComplete(isMuted());
+        if (sanctuary3D) {
+          sanctuary3D.updateMetrics(getSanctuaryMetrics());
+          sanctuary3D.triggerActionFX('water');
+        }
+        persist({ syncRemote: true });
+        renderView();
+        showToast('+15 XP · Crops watered & thriving!');
+      } else {
+        showToast(res.reason || 'Complete a study session to earn Water.');
+      }
+      break;
+    }
+
+    case 'world-feed-animals': {
+      const res = feedSanctuaryAnimals(state, refDate);
+      if (res.ok) {
+        commitState(res);
+        playQuestComplete(isMuted());
+        if (sanctuary3D) {
+          sanctuary3D.updateMetrics(getSanctuaryMetrics());
+          sanctuary3D.triggerActionFX('feed');
+        }
+        persist({ syncRemote: true });
+        renderView();
+        showToast('+15 XP · Horses & chickens fed!');
+      } else {
+        showToast(res.reason || 'Clear an objective to earn Barn Feed.');
+      }
+      break;
+    }
+
+    case 'world-nurture-hearth': {
+      const res = nurtureFamilyHearth(state, refDate);
+      if (res.ok) {
+        commitState(res);
+        playDayCleared(isMuted());
+        if (sanctuary3D) {
+          sanctuary3D.updateMetrics(getSanctuaryMetrics());
+          sanctuary3D.triggerActionFX('love');
+        }
+        persist({ syncRemote: true });
+        renderView();
+        showToast(`+20 XP · Family Love Lv.${res.status.familyLevel}!`);
+      } else {
+        showToast(res.reason || 'Complete a Vitality habit or Shutdown to earn Hearth Sparks.');
+      }
+      break;
+    }
+
+    case 'world-start-study': {
+      const mins = Number(target.dataset.minutes) || 25;
+      const mode = mins >= 50 ? 'pomodoro_50' : 'pomodoro_25';
+      setFocusMode(mode);
+      if (isDesktopSideBySide()) {
+        ui.activeTab = 'focus';
+        ui.sidePanelCollapsed = false;
+      }
+      startFocusTimer();
+      if (sanctuary3D) sanctuary3D.triggerActionFX('water');
+      showToast(`Started ${mins}m Study Session — finish for +2 Water!`);
       break;
     }
 
@@ -1468,8 +1642,7 @@ async function handleAction(action, target) {
     }
 
     case 'reading-add-min': {
-      const cur = Number(state.readingSession?.minutesToday) || 0;
-      commitState(updateReadingSession(state, { minutesToday: cur + 15 }));
+      commitState(updateReadingSession(state, { addMinutes: 15 }));
       playSoftTap(isMuted());
       persist({ syncRemote: true });
       renderView();
@@ -1478,9 +1651,7 @@ async function handleAction(action, target) {
     }
 
     case 'reading-add-page': {
-      const cur = Number(state.readingSession?.pageCurrent) || 0;
-      const tot = Number(state.readingSession?.pageTotal) || 192;
-      commitState(updateReadingSession(state, { pageCurrent: Math.min(tot, cur + 10) }));
+      commitState(updateReadingSession(state, { addPages: 10 }));
       playSoftTap(isMuted());
       persist({ syncRemote: true });
       renderView();
@@ -1599,13 +1770,19 @@ async function handleAction(action, target) {
 
     /* Arcs Actions */
     case 'toggle-view-world': {
-      ui.arcsWorldRevealed = !ui.arcsWorldRevealed;
-      if (!ui.arcsWorldRevealed) {
-        ui.worldViewMode = 'depth';
-        disposeSanctuary3D();
+      if (isDesktopSideBySide()) {
+        ui.activeWorldZone = 'tree';
+        ui.sidePanelCollapsed = false;
+        if (sanctuary3D) sanctuary3D.focusZone('tree');
+        renderWorldHud();
+      } else {
+        ui.mobileWorldOpen = true;
+        ui.arcsWorldRevealed = true;
+        ui.worldViewMode = '3d';
+        ui.activeWorldZone = 'overview';
+        syncSanctuaryBackdrop();
       }
       playSoftTap(isMuted());
-      renderView();
       break;
     }
 
@@ -2053,9 +2230,10 @@ function initEventListeners() {
     else if (dx > 42) goToTodaySlide(ui.todaySlide - 1);
   });
 
-  // Resize keeps carousel centered
+  // Resize keeps carousel centered & syncs responsive side-by-side 3D world
   window.addEventListener('resize', () => {
     if (ui.activeTab === 'today') applyCarouselTransform(false);
+    syncSanctuaryBackdrop();
   });
 
   // Top bar buttons
@@ -2095,10 +2273,8 @@ function initEventListeners() {
     syncJournalDraftFromDOM();
     ui.activeTab = btn.dataset.tab;
     ui.openFocusPicker = false;
-    if (ui.activeTab !== 'arcs') {
+    if (ui.activeTab !== 'arcs' && !isDesktopSideBySide()) {
       ui.arcsWorldRevealed = false;
-      ui.worldViewMode = 'depth';
-      disposeSanctuary3D();
     }
     playSoftTap(isMuted());
     renderView();
@@ -2439,8 +2615,8 @@ function initStaticChromeIcons() {
   });
   const closeBtn = document.getElementById('sheet-close');
   if (closeBtn) closeBtn.innerHTML = icon('x', 16);
-  const returnIcon = document.getElementById('return-world-icon');
-  if (returnIcon) returnIcon.innerHTML = icon('chevron-left', 15);
+  const topWorldIcon = document.getElementById('top-world-icon');
+  if (topWorldIcon) topWorldIcon.innerHTML = icon('home', 12);
 }
 
 function handleStartupUrlParams() {

@@ -32,6 +32,7 @@ import {
   PILLAR_MAP,
   QUEST_PRIORITIES,
   SANCTUARY_WORLDS,
+  SANCTUARY_ZONES,
   STATE_WORDS,
   STOIC_CIRCUIT_BREAKER,
   STOIC_DECK_CARDS,
@@ -40,6 +41,7 @@ import {
   compileAntigravityContextMarkdown,
   computeArcReview,
   computeCircadianCurve,
+  computeFarmhouseStatus,
   computeHeatmapData,
   computeMomentumScore,
   computePillarBalance,
@@ -2430,4 +2432,211 @@ export function renderImageUploadSheet(pendingImg) {
     footer: `<button type="button" class="btn-ghost btn-sm" data-action="close-sheet">Cancel</button>
       <button type="submit" form="image-upload-form" class="btn-primary btn-sm">${icon('upload', 14)} Save to Agentic Inbox</button>`,
   };
+}
+
+/* --------------------------------------------------------------------------
+ * v5 Interactive 3D Farmhouse World HUD (Top Resource/Zone Bar + Inspector)
+ * -------------------------------------------------------------------------- */
+
+function zoneIconName(zoneId) {
+  switch (zoneId) {
+    case 'house': return 'home';
+    case 'shed': return 'barn';
+    case 'garden': return 'droplet';
+    case 'tree': return 'tree';
+    case 'mindset': return 'book';
+    default: return 'compass';
+  }
+}
+
+export function renderWorldHudHTML({ state, refDate, focus, ui, isDesktop }) {
+  const farm = computeFarmhouseStatus(state, refDate);
+  const ringData = computePriorityRings(state, refDate);
+  const log = ensureDayLog(state, refDate);
+  const quests = (log.quests || []).filter((q) => !q.pausedByMode && !q.pausedByWellbeing && !q.pausedByShield);
+  const openQuests = sortQuestsByPriority(quests.filter((q) => !q.completed));
+  const openVitality = openQuests.find((q) => q.pillar === 'vitality') || null;
+  const zone = ui.activeWorldZone || 'overview';
+  const activeGita = GITA_WISDOM_BUBBLES.find((b) => b.id === ui.activeGitaId) || GITA_WISDOM_BUBBLES[0];
+
+  const openObjectives = [];
+  for (const q of openQuests) {
+    for (const o of (q.objectives || [])) {
+      if (!o.done) {
+        openObjectives.push({ questId: q.id, questTitle: q.title, objId: o.id, title: o.title, priority: normalizePriority(q) });
+      }
+      if (openObjectives.length >= 2) break;
+    }
+    if (openObjectives.length >= 2) break;
+  }
+
+  const topBarHtml = `<div class="world-top-bar">
+    <div class="world-res-strip" aria-label="Farmhouse care resources">
+      <button type="button" class="world-res-chip is-water tabular" data-action="world-focus-zone" data-zone="garden" title="Water Drops for Farmland">
+        ${icon('droplet', 12)}<span>${farm.waterAvailable}</span>
+      </button>
+      <button type="button" class="world-res-chip is-feed tabular" data-action="world-focus-zone" data-zone="shed" title="Feed Bundles for Barn Animals">
+        ${icon('wheat', 12)}<span>${farm.feedAvailable}</span>
+      </button>
+      <button type="button" class="world-res-chip is-love tabular" data-action="world-focus-zone" data-zone="house" title="Family Love Level">
+        ${icon('heart', 12)}<span>Lv.${farm.familyLevel}</span>
+      </button>
+    </div>
+
+    <div class="world-zone-pills" role="tablist" aria-label="Island zones">
+      ${SANCTUARY_ZONES.map((z) => {
+        const active = z.id === zone;
+        return `<button type="button" role="tab" class="world-zone-pill${active ? ' is-active' : ''}" data-action="world-focus-zone" data-zone="${esc(z.id)}" aria-selected="${active ? 'true' : 'false'}">
+          ${icon(zoneIconName(z.id), 12)}<span>${esc(z.shortLabel)}</span>
+        </button>`;
+      }).join('')}
+    </div>
+
+    <div class="world-mode-actions">
+      ${
+        isDesktop
+          ? `<button type="button" class="world-action-pill" data-action="toggle-side-panel" aria-pressed="${ui.sidePanelCollapsed ? 'false' : 'true'}">
+              ${icon('panel-right', 13)}<span>${ui.sidePanelCollapsed ? 'Panel' : 'Hide'}</span>
+            </button>`
+          : `<button type="button" class="world-action-pill is-amber" data-action="close-mobile-world">
+              ${icon('chevron-left', 13)}<span>Cards</span>
+            </button>`
+      }
+    </div>
+  </div>`;
+
+  let inspectorHtml = '';
+  if (zone === 'house') {
+    inspectorHtml = `<article class="world-inspector-card" aria-label="Farmhouse interior and Family Love">
+      <div class="wi-head">
+        <div>
+          <span class="wi-eyebrow is-love">FARMHOUSE INTERIOR · LV.${farm.familyLevel}</span>
+          <h3 class="wi-title">Family Hearth &amp; Love</h3>
+        </div>
+        <button type="button" class="wi-close" data-action="world-focus-zone" data-zone="overview" aria-label="Step outside">${icon('x', 14)}</button>
+      </div>
+      <div class="wi-meter-row">
+        <span class="wi-meter-label">${esc(farm.familyActivityLabel)}</span>
+        <span class="wi-meter-val tabular">${farm.familyLovePct}%</span>
+      </div>
+      <div class="wi-meter"><div class="wi-meter-fill is-love" style="width:${farm.familyLovePct}%"></div></div>
+      <div class="wi-actions">
+        <button type="button" class="wi-primary-btn is-love" data-action="world-nurture-hearth">
+          ${icon('heart', 14)}<span>Nurture Family Hearth · +20 XP (${farm.heartsAvailable})</span>
+        </button>
+        <div class="wi-sub-row">
+          ${
+            openVitality
+              ? `<button type="button" class="wi-ghost-btn" data-action="toggle-quest" data-quest-id="${esc(openVitality.id)}">${icon('check', 12)}<span>${esc(openVitality.title)}</span></button>`
+              : `<button type="button" class="wi-ghost-btn" data-action="open-shutdown">${icon('moon', 12)}<span>Nightly Shutdown</span></button>`
+          }
+          <button type="button" class="wi-ghost-btn" data-action="world-focus-zone" data-zone="overview"><span>Step Outside</span></button>
+        </div>
+      </div>
+    </article>`;
+  } else if (zone === 'shed') {
+    const objHtml = openObjectives.length
+      ? `<div class="wi-obj-box">
+          <span class="wi-eyebrow">CLEAR OBJECTIVE (+1 FEED)</span>
+          ${openObjectives.map((o) => `<button type="button" class="wi-obj-row" data-action="toggle-objective" data-quest-id="${esc(o.questId)}" data-objective-id="${esc(o.objId)}">
+            <span class="v4-obj-box"></span><span class="wi-obj-text">${esc(o.title)}</span>
+          </button>`).join('')}
+        </div>`
+      : '';
+    inspectorHtml = `<article class="world-inspector-card" aria-label="Animal Barn Shed">
+      <div class="wi-head">
+        <div>
+          <span class="wi-eyebrow is-feed">ANIMAL BARN &amp; PADDOCK</span>
+          <h3 class="wi-title">Horses, Chickens &amp; Herd</h3>
+        </div>
+        <button type="button" class="wi-close" data-action="world-focus-zone" data-zone="overview" aria-label="Close barn view">${icon('x', 14)}</button>
+      </div>
+      <div class="wi-meter-row">
+        <span class="wi-meter-label">Herd Happiness &amp; Care</span>
+        <span class="wi-meter-val tabular">${farm.animalHappinessPct}%</span>
+      </div>
+      <div class="wi-meter"><div class="wi-meter-fill is-feed" style="width:${farm.animalHappinessPct}%"></div></div>
+      <div class="wi-roster">
+        ${farm.animals.map((a) => `<span class="wi-animal-chip${a.unlocked ? ' is-unlocked' : ' is-locked'}" title="${esc(a.unlockRule)}">
+          ${icon(a.unlocked ? 'check' : 'lock', 10)}<span>${esc(a.name)}${a.count > 1 ? ` x${a.count}` : ''}</span>
+        </span>`).join('')}
+      </div>
+      <button type="button" class="wi-primary-btn is-feed" data-action="world-feed-animals">
+        ${icon('wheat', 14)}<span>Feed Horses &amp; Chickens · +15 XP (${farm.feedAvailable})</span>
+      </button>
+      ${objHtml}
+    </article>`;
+  } else if (zone === 'garden') {
+    const displaySec = focus.mode === 'flow' ? focus.elapsedSec : focus.remainingSec;
+    const studyRow = focus.running
+      ? `<div class="wi-study-live">
+          <span class="wi-study-clock tabular" id="world-focus-clock">${icon('target', 12)} Studying · ${formatClockSeconds(displaySec)}</span>
+          <button type="button" class="wi-mini-btn is-amber" data-action="focus-complete">Finish (+2 Water)</button>
+        </div>`
+      : `<div class="wi-sub-row">
+          <button type="button" class="wi-ghost-btn is-water" data-action="world-start-study" data-minutes="25">${icon('play', 12)}<span>25m Study (+2 Water)</span></button>
+          <button type="button" class="wi-ghost-btn is-water" data-action="world-start-study" data-minutes="50">${icon('play', 12)}<span>50m Study</span></button>
+        </div>`;
+    inspectorHtml = `<article class="world-inspector-card" aria-label="Terraced Farmland">
+      <div class="wi-head">
+        <div>
+          <span class="wi-eyebrow is-water">TERRACED FARMLAND · ${esc(farm.cropStageLabel.toUpperCase())}</span>
+          <h3 class="wi-title">Study &amp; Water Crops</h3>
+        </div>
+        <button type="button" class="wi-close" data-action="world-focus-zone" data-zone="overview" aria-label="Close crops view">${icon('x', 14)}</button>
+      </div>
+      <div class="wi-meter-row">
+        <span class="wi-meter-label">Soil Hydration &amp; Growth</span>
+        <span class="wi-meter-val tabular">${farm.cropHydrationPct}%</span>
+      </div>
+      <div class="wi-meter"><div class="wi-meter-fill is-water" style="width:${farm.cropHydrationPct}%"></div></div>
+      <div class="wi-actions">
+        <button type="button" class="wi-primary-btn is-water" data-action="world-water-plants">
+          ${icon('droplet', 14)}<span>Water Plants · +15 XP (${farm.waterAvailable})</span>
+        </button>
+        ${studyRow}
+      </div>
+    </article>`;
+  } else if (zone === 'tree') {
+    const p1Obj = openObjectives[0] || null;
+    inspectorHtml = `<article class="world-inspector-card" aria-label="Great Sanctuary Tree">
+      <div class="wi-head">
+        <div>
+          <span class="wi-eyebrow is-feed">GREAT SANCTUARY TREE</span>
+          <h3 class="wi-title">Arcs &amp; Mastery (${ringData.totalHours}h)</h3>
+        </div>
+        <button type="button" class="wi-close" data-action="world-focus-zone" data-zone="overview" aria-label="Close tree view">${icon('x', 14)}</button>
+      </div>
+      <div class="wi-ring-pills">
+        ${(ringData.rings || []).map((r) => `<span class="wi-ring-pill is-${esc(r.id)} tabular">${esc(r.shortLabel)} ${r.pct}%</span>`).join('')}
+      </div>
+      ${
+        p1Obj
+          ? `<button type="button" class="wi-obj-row" data-action="toggle-objective" data-quest-id="${esc(p1Obj.questId)}" data-objective-id="${esc(p1Obj.objId)}">
+              <span class="v4-obj-box"></span><span class="wi-obj-text">${esc(p1Obj.title)}</span>
+            </button>`
+          : ''
+      }
+      <button type="button" class="wi-primary-btn is-feed" data-action="open-add-pillar-objective" data-pillar="academics">
+        ${icon('plus', 14)}<span>Add Priority Objective</span>
+      </button>
+    </article>`;
+  } else if (zone === 'mindset') {
+    inspectorHtml = `<article class="world-inspector-card" aria-label="Cliffside Study Pavilion">
+      <div class="wi-head">
+        <div>
+          <span class="wi-eyebrow is-feed">GITA ${esc(activeGita.ref)} · ${esc(activeGita.label.toUpperCase())}</span>
+          <h3 class="wi-title">Cliffside Study Pavilion</h3>
+        </div>
+        <button type="button" class="wi-close" data-action="world-focus-zone" data-zone="overview" aria-label="Close pavilion view">${icon('x', 14)}</button>
+      </div>
+      <p class="wi-quote">“${esc(activeGita.highlight)}”</p>
+      <div class="wi-sub-row">
+        <button type="button" class="wi-ghost-btn" data-action="reading-add-min">${icon('book', 12)}<span>+15m Reading</span></button>
+        <button type="button" class="wi-primary-btn is-feed wi-btn-flex" data-action="start-antigravity-session">${icon('zap', 13)}<span>Antigravity</span></button>
+      </div>
+    </article>`;
+  }
+
+  return { topBarHtml, inspectorHtml };
 }

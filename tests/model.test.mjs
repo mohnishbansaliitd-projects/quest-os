@@ -32,6 +32,7 @@ import {
   compileAntigravityContextMarkdown,
   computeArcReview,
   computeCircadianCurve,
+  computeFarmhouseStatus,
   computeFrictionLeaks,
   computeHeatmapData,
   computeMomentumScore,
@@ -46,6 +47,7 @@ import {
   createSeedState,
   deleteJournalEntry,
   dismissReminder,
+  feedSanctuaryAnimals,
   getActiveReminders,
   getDailyPhilosophyPrompt,
   getPhilosophyLensStats,
@@ -60,6 +62,7 @@ import {
   markQuestSlipped,
   matchCampusGaps,
   mergeStates,
+  nurtureFamilyHearth,
   parseICS,
   parseNaturalCapture,
   resolveInboxMediaItem,
@@ -75,6 +78,7 @@ import {
   updateReadingSession,
   validateAndNormalizeState,
   validateQuestOSPatch,
+  waterSanctuaryPlants,
 } from '../src/model.js';
 
 import { buildNightlyAgentPrompt, extractPatchJSON } from '../src/agent_bridge.js';
@@ -1118,8 +1122,63 @@ test('hygiene: zero raw emojis across core engine JS files', () => {
     '../src/audio.js',
     '../src/cloud_sync.js',
     '../src/qr.js',
+    '../src/sanctuary_3d.js',
   ]) {
     const content = fs.readFileSync(path.resolve(__dirname, rel), 'utf8');
     assert.equal(emojiRegex.test(content), false, `Raw emoji found in ${rel}`);
   }
+});
+
+test('v5 farmhouse sanctuary care loop: water crops, feed barn, nurture family hearth & CRDT merge', () => {
+  let s = createSeedState(DEFAULT_REF_DATE);
+  const startXP = s.profile.totalXP;
+  const f0 = computeFarmhouseStatus(s, DEFAULT_REF_DATE);
+  assert.ok(f0.waterAvailable >= 2);
+  assert.ok(f0.feedAvailable >= 2);
+  assert.ok(f0.heartsAvailable >= 2);
+  assert.equal(f0.animals.length, 5);
+  assert.ok(f0.animals.some((a) => a.id === 'chickens' && a.unlocked));
+  assert.ok(f0.animals.some((a) => a.id === 'chestnut_horse' && a.unlocked));
+
+  // Water crops (+15 XP)
+  const wRes = waterSanctuaryPlants(s, DEFAULT_REF_DATE);
+  assert.equal(wRes.ok, true);
+  assert.equal(wRes.xpAwarded, 15);
+  assert.equal(wRes.state.sanctuaryCare.cropsWatered, 1);
+  assert.equal(wRes.status.waterAvailable, f0.waterAvailable - 1);
+  assert.equal(wRes.state.profile.totalXP, startXP + 15);
+  s = wRes.state;
+
+  // Feed barn horses & chickens (+15 XP)
+  const fRes = feedSanctuaryAnimals(s, DEFAULT_REF_DATE);
+  assert.equal(fRes.ok, true);
+  assert.equal(fRes.xpAwarded, 15);
+  assert.equal(fRes.state.sanctuaryCare.animalsFed, 1);
+  assert.equal(fRes.status.unlockedHorses, 2, 'feeding barn unlocks Dappled Stallion');
+  s = fRes.state;
+
+  // Nurture family hearth (+20 XP)
+  const hRes = nurtureFamilyHearth(s, DEFAULT_REF_DATE);
+  assert.equal(hRes.ok, true);
+  assert.equal(hRes.xpAwarded, 20);
+  assert.equal(hRes.state.sanctuaryCare.hearthTended, 1);
+  assert.equal(hRes.state.profile.totalXP, startXP + 50);
+
+  // Depleting water returns ok: false with helpful hint
+  let drained = hRes.state;
+  for (let i = 0; i < 20; i++) {
+    const r = waterSanctuaryPlants(drained, DEFAULT_REF_DATE);
+    if (!r.ok) {
+      assert.ok(r.reason.includes('Study Session'));
+      break;
+    }
+    drained = r.state;
+  }
+
+  // CRDT merge takes max care counts across devices
+  const mac = waterSanctuaryPlants(createSeedState(DEFAULT_REF_DATE), DEFAULT_REF_DATE).state;
+  const iphone = feedSanctuaryAnimals(createSeedState(DEFAULT_REF_DATE), DEFAULT_REF_DATE).state;
+  const merged = mergeStates(mac, iphone);
+  assert.equal(merged.sanctuaryCare.cropsWatered, 1);
+  assert.equal(merged.sanctuaryCare.animalsFed, 1);
 });

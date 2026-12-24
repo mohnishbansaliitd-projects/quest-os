@@ -247,3 +247,22 @@ Alto's Odyssey × Studio Ghibli dusk sanctuary backdrop paired with ultra-transl
   - Dynamically imported ONLY when the user taps **`3D Island`** inside `Arcs -> View World`; loads `./assets/models/sanctuary_island.glb` (Japanese-Himalayan Cedar Island with `tree_stage_1..4`, cedar farmhouse shoji glow, brook, garden, toro lanterns, animals, couple & child, and dusk clouds).
   - Full 360° damped `OrbitControls` (clamped polar angle), golden-hour `ACESFilmicToneMapping` lighting, 3D firefly particle system, live QuestOS metric binding, `Reset` camera button, and complete GPU/DOM `dispose()` on exit or tab switch.
 - **Service Worker (`quest-os-v4-depth-3d`):** Precaches `sanctuary_depth.js` + the 4 tiny depth maps (`*_depth.jpg`); lazy-caches `vendor/three/*`, `sanctuary_3d.js`, and `sanctuary_island.glb` on first use.
+
+## v5 — Interactive Blender-Baked Minecraft Voxel Farmhouse Sanctuary & Side-by-Side World UI
+- **Authoring & Baking Pipeline (`ai-os/scripts/build_questos_sanctuary_3d.py`, Blender `5.3.0`):**
+  - Procedural `256×256` (`16×16` tiles × `16px`) Minecraft Dungeons-style PBR pixel-art atlas (`VoxelAlbedo`, `VoxelORM`, `VoxelNormal`, `VoxelEmissive`) with `Closest` / glTF `NEAREST` (`9728`) sampler enforcement and tile-border UV inset.
+  - **Dual-UV Cycles AO Lightmap Baking:** `TEXCOORD_0` carries crisp pixel-art UVs while `TEXCOORD_1` (`UVLightMap`) packs static architecture into a non-overlapping `3×2` atlas baked via multi-core Cycles CPU (`24` samples, `OPENIMAGEDENOISE`, `1024×1024`; headless Metal bypassed in Blender 5.3.0) and wired to `glTF Material Output -> Occlusion`.
+  - **Physical Sky IBL Panoramas:** Blender `5.3.0` Cycles `MULTIPLE_SCATTERING` sky renders `sky_dusk_env.jpg` & `sky_day_env.jpg` (`1024×512` equirectangular JPEGs) for true Three.js `PMREMGenerator` environment lighting & backdrop sky dome.
+  - **Hierarchical Anatomical Pivot Rigging:** Couple (`char_mohnish`, `char_partner`) + 2 children (`char_child_1`, `char_child_2`), 2 horses (`chestnut`, `golden`), 5 coop chickens, 1 shepherd dog, 2 meadow sheep, rotating `barn_windmill_rotor`, UV-clamped micro-beveled architectural timbers/cobble, oak pillar top caps, 14-cluster cloud sea, and lifting/fading `house_roof_cutaway`.
+- **Real-Time Physics & PBR Engine (`src/sanctuary_3d.js`):**
+  - Cycles equirectangular **PMREMGenerator IBL** (`scene.environment`) + `ACESFilmicToneMapping` + twilight starfield + drifting golden fireflies + soft shadows + warm hearth/barn point lights.
+  - **3-Layer 60 FPS `dt`-integrated particle physics (`InstancedMesh`):** soft translucent turbulent curling chimney smoke, genuine 3D stepped **Minecraft pixel-art hearts**, and crisp water/feed/ember bursts.
+  - **Autonomous life sim:** roaming couple & playful children outdoors (with soft actor-to-actor separation physics) + cozy doorway-guided interior gathering when `house` cutaway opens; grazing horses, pecking chickens, wagging shepherd dog, meadow sheep, wet/dry soil sheen, and swaying crops.
+- **Responsive Side-by-Side Floating Glass UI (`>= 768px` iPad & Mac):**
+  - Live interactive 3D Farmhouse fills the viewport beside a floating translucent Liquid Glass QuestOS window (`364px` on iPad `768–1099px`, `412px` on Mac `>= 1100px`), with `camera.setViewOffset` optical centering and a collapsible `Hide`/`Panel` toggle.
+  - Mobile (`< 768px`) keeps fast default cards with 1-tap `Farm 3D` entry and clean WebGL disposal on `Cards`.
+- **Whole-App-in-World Care Loop (`src/model.js`):**
+  - Study/Focus sessions & cleared objectives earn **Water Drops** (`waterSanctuaryPlants`, `+15 XP` Academics).
+  - Completed quests & objectives earn **Barn Feed** (`feedSanctuaryAnimals`, `+15 XP` Commitments) unlocking the Dappled Stallion & Meadow Sheep.
+  - Vitality habits, reading & shutdown earn **Hearth Sparks** (`nurtureFamilyHearth`, `+20 XP` Vitality, leveling **Family Love** inside the cutaway farmhouse).
+- **Service Worker:** bumped to `quest-os-v5-blender-cycles-ibl` (precaching both Cycles sky IBL panoramas).

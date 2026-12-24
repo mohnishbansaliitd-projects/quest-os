@@ -119,6 +119,24 @@ const DEFAULT_READING_SESSION = {
   articles: ['Antigravity: Deep Focus Architecture', 'Gita Ch. 2 Practical Notes'],
 };
 
+const DEFAULT_SANCTUARY_CARE = {
+  cropsWatered: 0,
+  animalsFed: 0,
+  hearthTended: 0,
+  lastWateredAt: null,
+  lastFedAt: null,
+  lastHearthAt: null,
+};
+
+export const SANCTUARY_ZONES = [
+  { id: 'overview', label: 'Overview', shortLabel: 'Island' },
+  { id: 'house', label: 'Farmhouse', shortLabel: 'House' },
+  { id: 'shed', label: 'Animal Barn', shortLabel: 'Barn' },
+  { id: 'garden', label: 'Farmland', shortLabel: 'Crops' },
+  { id: 'tree', label: 'Great Tree', shortLabel: 'Tree' },
+  { id: 'mindset', label: 'Study Pavilion', shortLabel: 'Study' },
+];
+
 export const RANK_TITLES = [
   'Initiate',
   'Steady Seeker',
@@ -935,6 +953,20 @@ function normalizeReadingSession(raw = {}) {
   };
 }
 
+function normalizeSanctuaryCare(raw = {}) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const toCount = (v) => Math.max(0, Math.round(Number(v) || 0));
+  const toTs = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+  return {
+    cropsWatered: toCount(src.cropsWatered),
+    animalsFed: toCount(src.animalsFed),
+    hearthTended: toCount(src.hearthTended),
+    lastWateredAt: toTs(src.lastWateredAt),
+    lastFedAt: toTs(src.lastFedAt),
+    lastHearthAt: toTs(src.lastHearthAt),
+  };
+}
+
 function makeQuest({
   id,
   title,
@@ -1601,6 +1633,7 @@ export function createSeedState(refDate = DEFAULT_REF_DATE) {
     circuitBreakerLogs: [],
     inboxMedia: [],
     readingSession: deepClone(DEFAULT_READING_SESSION),
+    sanctuaryCare: deepClone(DEFAULT_SANCTUARY_CARE),
     scheduleTemplate: createDefaultScheduleTemplate(),
     agentSync: {
       adapterMode: 'local_bridge',
@@ -4148,6 +4181,8 @@ export function updateReadingSession(state, patch = {}) {
   let minutesToday = current.minutesToday;
   if (Number.isFinite(Number(patch.addMinutes))) {
     minutesToday = Math.max(0, minutesToday + Math.round(Number(patch.addMinutes)));
+  } else if (Number.isFinite(Number(patch.minutesToday))) {
+    minutesToday = Math.max(0, Math.round(Number(patch.minutesToday)));
   }
 
   let pageTotal = current.pageTotal;
@@ -4180,6 +4215,215 @@ export function updateReadingSession(state, patch = {}) {
   next.profile = next.profile || {};
   next.profile.updatedAt = new Date().toISOString();
   return { state: next, readingSession: next.readingSession };
+}
+
+/* --------------------------------------------------------------------------
+ * v5 Farmhouse Sanctuary Care Loop (Water Crops, Feed Barn, Family Hearth)
+ * -------------------------------------------------------------------------- */
+
+export function computeFarmhouseStatus(state, dateISO = todayISO()) {
+  const iso = isValidISO(dateISO) ? dateISO : todayISO();
+  const care = normalizeSanctuaryCare(state?.sanctuaryCare);
+  const progress = computeSanctuaryProgress(state, iso);
+  const log = state?.dailyLogs?.[iso] || {};
+  const quests = Array.isArray(log.quests) ? log.quests : [];
+  const focusSessions = Array.isArray(state?.focusSessions) ? state.focusSessions : [];
+  const todayFocusSessions = focusSessions.filter((s) => s.date === iso);
+  const todayFocusMinutes = todayFocusSessions.reduce((sum, s) => sum + Math.max(0, Number(s.actualMin) || 0), 0);
+
+  const todayQuestsDone = quests.filter((q) => q.completed).length;
+  const todayVitalityDone = quests.filter((q) => q.completed && q.pillar === 'vitality').length;
+  const todayObjectivesDone = quests.reduce(
+    (sum, q) => sum + (Array.isArray(q.objectives) ? q.objectives.filter((o) => o.done).length : 0),
+    0
+  );
+  const readingMinutes = normalizeReadingSession(state?.readingSession).minutesToday;
+
+  // Water droplets for terraced crops (earned via study/focus sessions & objectives)
+  const waterEarned = 2 + focusSessions.length * 2 + todayObjectivesDone;
+  const waterSpent = care.cropsWatered;
+  const waterAvailable = Math.max(0, waterEarned - waterSpent);
+  const cropHydrationPct = Math.min(
+    100,
+    30 + (care.cropsWatered % 4) * 25 + Math.min(35, Math.round(todayFocusMinutes / 2))
+  );
+  const cropStage =
+    care.cropsWatered >= 3 || todayFocusMinutes >= 50
+      ? 3
+      : care.cropsWatered >= 1 || todayFocusMinutes >= 25
+        ? 2
+        : 1;
+  const cropStageLabel =
+    cropStage === 3 ? 'Golden Harvest Ready' : cropStage === 2 ? 'Lush Emerald Wheat' : 'Sprouting Shoots';
+
+  // Feed bundles for Barn Shed horses, chickens & sheep (earned via quests & objectives)
+  const feedEarned = 2 + todayQuestsDone * 2 + todayObjectivesDone;
+  const feedSpent = care.animalsFed;
+  const feedAvailable = Math.max(0, feedEarned - feedSpent);
+  const animalHappinessPct = Math.min(100, 45 + care.animalsFed * 20 + todayQuestsDone * 8);
+  const animals = [
+    {
+      id: 'chickens',
+      name: 'Coop Hens',
+      species: 'chicken',
+      count: todayQuestsDone >= 2 ? 5 : 3,
+      unlocked: true,
+      unlockRule: 'Starter flock (+2 hens at 2 quests)',
+    },
+    {
+      id: 'dog',
+      name: 'Farm Shepherd',
+      species: 'dog',
+      count: 1,
+      unlocked: true,
+      unlockRule: 'Loyal homestead companion',
+    },
+    {
+      id: 'chestnut_horse',
+      name: 'Chestnut Mare',
+      species: 'horse',
+      count: 1,
+      unlocked: true,
+      unlockRule: 'Barn paddock starter',
+    },
+    {
+      id: 'golden_stallion',
+      name: 'Dappled Stallion',
+      species: 'horse',
+      count: 1,
+      unlocked: progress.totalTended >= 12 || care.animalsFed >= 1,
+      unlockRule: 'Clear objectives or feed barn once',
+    },
+    {
+      id: 'meadow_sheep',
+      name: 'Meadow Sheep',
+      species: 'sheep',
+      count: 2,
+      unlocked: progress.totalTended >= 20 || care.animalsFed >= 2,
+      unlockRule: '20 tended blocks or 2 barn feedings',
+    },
+  ];
+
+  // Family Hearth Love inside the cutaway Farmhouse
+  const heartsEarned = 2 + todayVitalityDone * 2 + (log.shutdownDone ? 2 : 0) + (readingMinutes >= 25 ? 1 : 0);
+  const heartsSpent = care.hearthTended;
+  const heartsAvailable = Math.max(0, heartsEarned - heartsSpent);
+  const familyPoints = care.hearthTended * 25 + todayVitalityDone * 20 + (readingMinutes >= 15 ? 15 : 0);
+  const familyLevel = Math.floor(familyPoints / 50) + 1;
+  const familyLovePct = Math.min(100, 50 + (familyPoints % 50) + Math.min(25, care.hearthTended * 15));
+  const familyActivityLabel =
+    care.hearthTended > 0 || todayVitalityDone > 0
+      ? 'Couple & kids gathered warmly'
+      : 'Roaming homestead & tending yard';
+
+  return {
+    care,
+    todayQuestsDone,
+    todayObjectivesDone,
+    todayFocusSessions: todayFocusSessions.length,
+    todayFocusMinutes,
+    waterEarned,
+    waterSpent,
+    waterAvailable,
+    cropHydrationPct,
+    cropStage,
+    cropStageLabel,
+    feedEarned,
+    feedSpent,
+    feedAvailable,
+    animalHappinessPct,
+    animals,
+    heartsEarned,
+    heartsSpent,
+    heartsAvailable,
+    familyPoints,
+    familyLevel,
+    familyLovePct,
+    familyActivityLabel,
+    totalTended: progress.totalTended,
+    chapterIndex: progress.chapterIndex,
+    unlockedHorses: animals.filter((a) => a.species === 'horse' && a.unlocked).length,
+    unlockedSheep: animals.find((a) => a.id === 'meadow_sheep')?.unlocked ? 2 : 0,
+    chickenCount: animals.find((a) => a.id === 'chickens')?.count || 3,
+  };
+}
+
+export function waterSanctuaryPlants(state, dateISO = todayISO()) {
+  const iso = isValidISO(dateISO) ? dateISO : todayISO();
+  const currentStatus = computeFarmhouseStatus(state, iso);
+  if (currentStatus.waterAvailable <= 0) {
+    return {
+      state: deepClone(state),
+      ok: false,
+      xpAwarded: 0,
+      reason: 'Start a 25m Study Session or clear an objective to earn more Water.',
+      status: currentStatus,
+    };
+  }
+  const next = deepClone(state);
+  next.sanctuaryCare = normalizeSanctuaryCare(next.sanctuaryCare);
+  next.sanctuaryCare.cropsWatered += 1;
+  next.sanctuaryCare.lastWateredAt = new Date().toISOString();
+  const rankMeta = adjustXP(next, 'academics', 15);
+  return {
+    state: next,
+    ok: true,
+    xpAwarded: 15,
+    ...rankMeta,
+    status: computeFarmhouseStatus(next, iso),
+  };
+}
+
+export function feedSanctuaryAnimals(state, dateISO = todayISO()) {
+  const iso = isValidISO(dateISO) ? dateISO : todayISO();
+  const currentStatus = computeFarmhouseStatus(state, iso);
+  if (currentStatus.feedAvailable <= 0) {
+    return {
+      state: deepClone(state),
+      ok: false,
+      xpAwarded: 0,
+      reason: 'Complete a quest or clear an objective to earn more Barn Feed.',
+      status: currentStatus,
+    };
+  }
+  const next = deepClone(state);
+  next.sanctuaryCare = normalizeSanctuaryCare(next.sanctuaryCare);
+  next.sanctuaryCare.animalsFed += 1;
+  next.sanctuaryCare.lastFedAt = new Date().toISOString();
+  const rankMeta = adjustXP(next, 'commitments', 15);
+  return {
+    state: next,
+    ok: true,
+    xpAwarded: 15,
+    ...rankMeta,
+    status: computeFarmhouseStatus(next, iso),
+  };
+}
+
+export function nurtureFamilyHearth(state, dateISO = todayISO()) {
+  const iso = isValidISO(dateISO) ? dateISO : todayISO();
+  const currentStatus = computeFarmhouseStatus(state, iso);
+  if (currentStatus.heartsAvailable <= 0) {
+    return {
+      state: deepClone(state),
+      ok: false,
+      xpAwarded: 0,
+      reason: 'Finish a Vitality habit, read 25m, or run Nightly Shutdown to earn Hearth Sparks.',
+      status: currentStatus,
+    };
+  }
+  const next = deepClone(state);
+  next.sanctuaryCare = normalizeSanctuaryCare(next.sanctuaryCare);
+  next.sanctuaryCare.hearthTended += 1;
+  next.sanctuaryCare.lastHearthAt = new Date().toISOString();
+  const rankMeta = adjustXP(next, 'vitality', 20);
+  return {
+    state: next,
+    ok: true,
+    xpAwarded: 20,
+    ...rankMeta,
+    status: computeFarmhouseStatus(next, iso),
+  };
 }
 
 /* --------------------------------------------------------------------------
@@ -4610,6 +4854,9 @@ export function validateAndNormalizeState(raw) {
   if (raw.readingSession && typeof raw.readingSession === 'object') {
     next.readingSession = normalizeReadingSession(raw.readingSession);
   }
+  if (raw.sanctuaryCare && typeof raw.sanctuaryCare === 'object') {
+    next.sanctuaryCare = normalizeSanctuaryCare(raw.sanctuaryCare);
+  }
 
   if (raw.scheduleTemplate?.weekA && raw.scheduleTemplate?.weekB) {
     next.scheduleTemplate = deepClone(raw.scheduleTemplate);
@@ -4855,6 +5102,19 @@ export function mergeStates(localRaw, remoteRaw) {
     pageCurrent: Math.min(mergedPageTotal, Math.max(pRead.pageCurrent, sRead.pageCurrent)),
     pageTotal: mergedPageTotal,
     articles: Array.from(new Set([...(pRead.articles || []), ...(sRead.articles || [])])),
+  });
+
+  // 7c. Farmhouse Sanctuary Care (max counters, latest timestamps)
+  const pCare = normalizeSanctuaryCare(primary.sanctuaryCare);
+  const sCare = normalizeSanctuaryCare(secondary.sanctuaryCare);
+  const latestIso = (a, b) => (tsOf(a) >= tsOf(b) ? (a || b || null) : (b || a || null));
+  merged.sanctuaryCare = normalizeSanctuaryCare({
+    cropsWatered: Math.max(pCare.cropsWatered, sCare.cropsWatered),
+    animalsFed: Math.max(pCare.animalsFed, sCare.animalsFed),
+    hearthTended: Math.max(pCare.hearthTended, sCare.hearthTended),
+    lastWateredAt: latestIso(pCare.lastWateredAt, sCare.lastWateredAt),
+    lastFedAt: latestIso(pCare.lastFedAt, sCare.lastFedAt),
+    lastHearthAt: latestIso(pCare.lastHearthAt, sCare.lastHearthAt),
   });
 
   // 8. Agent Sync history (union, never leak sync tokens)

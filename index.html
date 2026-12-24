@@ -56,6 +56,10 @@
           </button>
         </div>
         <div class="v4-topbar-right">
+          <button type="button" class="v4-world-pill" id="top-world-btn" data-action="open-mobile-world" aria-label="Enter 3D Farmhouse World">
+            <span id="top-world-icon"></span>
+            <span>Farm 3D</span>
+          </button>
           <button type="button" class="v4-icon-btn" id="top-sync-btn" aria-label="Multi-device cloud sync status" title="Multi-device cloud sync">
             <span id="top-sync-icon"></span>
             <span class="sync-status-dot is-local" id="top-sync-dot"></span>
@@ -69,20 +73,11 @@
     <main id="view-root" class="view-root" aria-live="polite"></main>
   </div>
 
-  <!-- Floating View World Controls (Depth Cinema | 3D Island | Return to Arcs) -->
-  <div id="return-world-wrap" class="return-world-wrap" hidden>
-    <div id="sanctuary-3d-status" class="sanctuary-3d-status" hidden>Loading 3D Island...</div>
-    <div class="world-view-controls">
-      <div class="world-mode-switcher" role="tablist" aria-label="World view mode">
-        <button type="button" role="tab" class="world-mode-btn is-active" id="world-mode-depth" data-action="set-world-view-mode" data-view-mode="depth" aria-selected="true">Depth</button>
-        <button type="button" role="tab" class="world-mode-btn" id="world-mode-3d" data-action="set-world-view-mode" data-view-mode="3d" aria-selected="false">3D Island</button>
-      </div>
-      <button type="button" class="world-reset-btn" id="world-reset-btn" data-action="reset-3d-camera" title="Reset camera angle" hidden>Reset</button>
-      <button type="button" class="return-world-btn" id="return-world-btn" data-action="toggle-view-world">
-        <span id="return-world-icon"></span>
-        <span>Return</span>
-      </button>
-    </div>
+  <!-- Interactive 3D Farmhouse World Stage HUD (Top Resource/Zone Bar + Zone Inspector Card) -->
+  <div id="world-stage-hud" class="world-stage-hud" hidden>
+    <div id="sanctuary-3d-status" class="sanctuary-3d-status" hidden>Loading 3D Farmhouse...</div>
+    <div id="world-top-hud" class="world-top-hud"></div>
+    <div id="world-inspector-slot" class="world-inspector-slot"></div>
   </div>
 
   <nav class="tab-dock ui-fade" id="tab-dock" aria-label="Primary navigation">
