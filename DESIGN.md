@@ -189,3 +189,15 @@ Attach `data-pillar="<key>"` on `.pillar-tag`, `.quest-card`, `.time-block`, `.p
 - Zero circular progress rings (`border-radius: 50%` is only used for tiny `6px` status dots, pill caps, and icon buttons — never progress gauges).
 - Zero raw emojis in CSS `content:` properties.
 - `scrollWidth <= 390` guaranteed at `390×844` across all 5 tabs and sheets.
+
+---
+
+## 6. QuestOS v3 — "Calm Unlock" (Money OS v6 Progressive Disclosure)
+Inspired by Money OS v6 Calm Unlock: frameless editorial breathing room on the primary canvas, minimal infographic highlights, and progressive-disclosure unlock drawers so zero secondary chrome crowds the `390×844` mobile viewport.
+
+- **Single-Row Frameless Topbar (`.calm-topbar`):** Date (`#top-date`) + Context Mode pill (`#context-mode-trigger`, opens `renderContextModeSheet` with live impact preview) on left; Cloud Sync icon button (`#top-sync-btn` with floating dot), compact `SOS` pill (`#sos-btn`), and Theme toggle (`#theme-btn`) on right.
+- **Today (`renderTodayView`):** Frameless `.calm-hero` (`cleared/total`, `2px` hairline meter, whisper button unlocking Energy/State/Sleep check-in + nested Stoic Deck), conditional `.calm-mode-banner` when non-Normal, 1-line `.calm-capture`, minimal circadian SVG sparkline (`.calm-circadian-strip`) + **only next 2 timeline events** (`.calm-next-list`) with `Full day (N) ▾` drawer, frameless `.calm-quest-list` + `paused by mode` whisper drawer, and quiet bottom `.calm-footer-cta` for Nightly Shutdown.
+- **Focus (`renderFocusView`):** Preserves the clean 25/5, 50/10, and Flow `.focus-sanctuary` with inline 1-line Urge Intercept strip; collapses iOS Shortcut launcher and Recent Sessions into `.calm-drawer-card` rows.
+- **Journal (`renderJournalView`):** Single clean Bear blank page (`.bear-page`) with collapsible `Prompt ▾` and `+ Structure ▾` (Minor Changes, Dichotomy of Control, Philosophy Lenses) inside the page; collapses Entries, Lens Affinity, and Agentic Image Inbox into `.calm-drawer-card` rows underneath.
+- **Arcs (`renderArcsView`):** Keeps Vestaboard split-flap sunsets and the 90-day HabitKit OLED heatmap + momentum hairline visible as minimal infographics; collapses 6-Pillar Balance (with mini 6-segment color bar preview), Weekly Milestones, Arc Audit & Guardrails, and `.ics` Import into 4 `.calm-drawer-card` rows.
+- **System (`renderSystemView`):** Quiet 4-row accordion menu (`.calm-menu`) with all panels collapsed by default: `Cloud Sync & Pairing`, `Timetable & Events`, `Antigravity & MCP Bridge`, and `iOS Kit, Preferences & Vault` (Sound Chimes & Theme toggles, Scriptable widget, Shortcuts, Backup/Restore).

@@ -1,10 +1,11 @@
 /**
- * QuestOS v2 — Application Controller, Event Wiring & Live Timers
+ * QuestOS v3 — Application Controller, Event Wiring & Live Timers ("Calm Unlock")
  * Opal × Are.na × Structured × Bear × Vestaboard × HabitKit
  */
 
 import { icon } from './icons.js';
 import {
+  CONTEXT_MODE_MAP,
   DAY_KEYS,
   STOIC_DECK_CARDS,
   STOIC_PROMPTS,
@@ -97,13 +98,13 @@ import {
   renderArcsView,
   renderCapturePreviewHTML,
   renderCircuitBreakerSheet,
+  renderContextModeSheet,
   renderDetourSheet,
   renderFocusView,
   renderImageUploadSheet,
   renderJournalView,
   renderShutdownSheet,
   renderSlipSheet,
-  renderStickyShutdownCTA,
   renderSystemView,
   renderTodayView,
 } from './components.js';
@@ -112,6 +113,9 @@ const VALID_TABS = new Set(['today', 'focus', 'journal', 'arcs', 'system']);
 
 const refDate = todayISO();
 let state = loadLocalState(refDate);
+if (state.profile?.contextMode && state.profile.contextMode !== 'normal' && CONTEXT_MODE_MAP[state.profile.contextMode]) {
+  state = setContextMode(state, state.profile.contextMode, refDate).state;
+}
 const bridgeCfg = loadBridgeConfig();
 
 const bridge = {
@@ -147,6 +151,20 @@ const ui = {
   showPairQR: false,
   pendingImage: null,
   activeSheet: null,
+  // QuestOS v3 Calm Unlock progressive-disclosure drawers (all collapsed by default)
+  openTodayCheckin: false,
+  openTodayDeck: false,
+  openTodayFullTimeline: false,
+  openTodayPaused: false,
+  openFocusIos: false,
+  openFocusHistory: false,
+  openJournalPrompt: false,
+  openJournalStructure: false,
+  openJournalArchive: false,
+  openJournalAffinity: false,
+  openJournalMedia: false,
+  openArcsDrawers: { pillars: false, milestones: false, audit: false, ics: false },
+  systemSection: null,
 };
 
 const focus = {
@@ -346,31 +364,35 @@ function updateTopChrome() {
     dateEl.textContent = formatWeekdayDate(refDate).toUpperCase();
   }
 
-  const soundBtn = document.getElementById('sound-btn');
-  if (soundBtn) {
-    soundBtn.innerHTML = icon(isMuted() ? 'volume-off' : 'volume', 16);
-    soundBtn.setAttribute('aria-pressed', isMuted() ? 'true' : 'false');
-  }
+  const activeMode = CONTEXT_MODE_MAP[state.profile?.contextMode] ? state.profile.contextMode : 'normal';
+  const modeMeta = CONTEXT_MODE_MAP[activeMode] || CONTEXT_MODE_MAP.normal;
+  const modeBtn = document.getElementById('context-mode-trigger');
+  const modeDot = document.getElementById('top-mode-dot');
+  const modeLbl = document.getElementById('top-mode-label');
+  const modeChev = document.getElementById('top-mode-chevron');
+  if (modeBtn) modeBtn.dataset.mode = activeMode;
+  if (modeDot) modeDot.dataset.mode = activeMode;
+  if (modeLbl) modeLbl.textContent = modeMeta.shortLabel;
+  if (modeChev) modeChev.innerHTML = icon('chevron-down', 12);
 
+  const syncIcon = document.getElementById('top-sync-icon');
   const syncDot = document.getElementById('top-sync-dot');
-  const syncLbl = document.getElementById('top-sync-label');
-  if (syncDot && syncLbl) {
+  const syncBtn = document.getElementById('top-sync-btn');
+  if (syncIcon) syncIcon.innerHTML = icon('cloud', 16);
+  if (syncDot) {
     const st = isSyncConfigured(cloud.config) ? cloud.status : 'local';
     syncDot.className = `sync-status-dot ${
       st === 'synced' ? 'is-synced' : st === 'syncing' ? 'is-syncing' : st === 'offline' || st === 'error' ? 'is-offline' : 'is-local'
     }`;
-    syncLbl.textContent =
-      st === 'synced' ? 'SYNC' : st === 'syncing' ? 'SYNC...' : st === 'offline' || st === 'error' ? 'OFFLINE' : 'LOCAL';
+    if (syncBtn) {
+      const lbl =
+        st === 'synced' ? 'Cloud synced' : st === 'syncing' ? 'Syncing...' : st === 'offline' || st === 'error' ? 'Offline (saved locally)' : 'Local only — tap to configure cloud sync';
+      syncBtn.title = lbl;
+      syncBtn.setAttribute('aria-label', lbl);
+    }
   }
 
   applyTheme();
-
-  const activeMode = state.profile?.contextMode || 'normal';
-  document.querySelectorAll('#context-mode-bar .seg-btn').forEach((btn) => {
-    const isActive = btn.dataset.mode === activeMode;
-    btn.classList.toggle('is-active', isActive);
-    btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
-  });
 
   document.querySelectorAll('#tab-dock .tab-btn').forEach((btn) => {
     const isActive = btn.dataset.tab === ui.activeTab;
@@ -391,20 +413,15 @@ function renderView() {
   if (ui.activeTab === 'today') {
     root.innerHTML = renderTodayView({ state, refDate, ui });
   } else if (ui.activeTab === 'focus') {
-    root.innerHTML = renderFocusView({ state, refDate, focus });
+    root.innerHTML = renderFocusView({ state, refDate, focus, ui });
   } else if (ui.activeTab === 'journal') {
     const dailyPrompt = STOIC_PROMPTS[ui.promptIndex % STOIC_PROMPTS.length] || getDailyPhilosophyPrompt(refDate);
     root.innerHTML = renderJournalView({ state, refDate, ui, dailyPrompt });
   } else if (ui.activeTab === 'arcs') {
     root.innerHTML = renderArcsView({ state, refDate, ui });
-    bindIcsDragAndDrop();
+    if (ui.openArcsDrawers?.ics) bindIcsDragAndDrop();
   } else if (ui.activeTab === 'system') {
     root.innerHTML = renderSystemView({ state, refDate, ui, bridge, cloud });
-  }
-
-  const stickyWrap = document.getElementById('sticky-cta-wrap');
-  if (stickyWrap) {
-    stickyWrap.innerHTML = renderStickyShutdownCTA(ui.activeTab, state, refDate);
   }
 }
 
@@ -671,6 +688,83 @@ async function handleAction(action, target, event) {
         playSoftTap(isMuted());
         renderView();
       }
+      break;
+    }
+
+    case 'open-context-mode': {
+      playSoftTap(isMuted());
+      openSheet('context-mode', renderContextModeSheet(state, refDate));
+      break;
+    }
+
+    case 'select-context-mode': {
+      const modeId = target.dataset.mode;
+      if (!modeId || !CONTEXT_MODE_MAP[modeId]) break;
+      const res = commitState(setContextMode(state, modeId, refDate));
+      const todayQuests = state.dailyLogs?.[refDate]?.quests || [];
+      const pausedCount = todayQuests.filter((q) => q.pausedByMode || q.pausedByWellbeing).length;
+      playSoftTap(isMuted());
+      persist({ syncRemote: true });
+      if (ui.activeSheet === 'context-mode') closeSheet();
+      renderView();
+      showToast(`${res.mode.label} · Cap ${res.readiness.mainCap} main · ${pausedCount} paused.`);
+      break;
+    }
+
+    case 'toggle-drawer': {
+      const key = target.dataset.drawer;
+      if (!key) break;
+      syncJournalDraftFromDOM();
+      playSoftTap(isMuted());
+      if (key.startsWith('arcs:')) {
+        const arcKey = key.slice(5);
+        ui.openArcsDrawers = ui.openArcsDrawers || {};
+        ui.openArcsDrawers[arcKey] = !ui.openArcsDrawers[arcKey];
+      } else {
+        const map = {
+          todayCheckin: 'openTodayCheckin',
+          todayDeck: 'openTodayDeck',
+          todayFullTimeline: 'openTodayFullTimeline',
+          todayPaused: 'openTodayPaused',
+          focusIos: 'openFocusIos',
+          focusHistory: 'openFocusHistory',
+          journalPrompt: 'openJournalPrompt',
+          journalStructure: 'openJournalStructure',
+          journalArchive: 'openJournalArchive',
+          journalAffinity: 'openJournalAffinity',
+          journalMedia: 'openJournalMedia',
+        };
+        const prop = map[key];
+        if (prop) ui[prop] = !ui[prop];
+      }
+      renderView();
+      break;
+    }
+
+    case 'toggle-system-section': {
+      const sec = target.dataset.section;
+      if (!sec) break;
+      ui.systemSection = ui.systemSection === sec ? null : sec;
+      playSoftTap(isMuted());
+      renderView();
+      break;
+    }
+
+    case 'toggle-sound': {
+      state.profile.soundMuted = !isMuted();
+      persist();
+      renderView();
+      if (!isMuted()) playSoftTap(false);
+      showToast(isMuted() ? 'Sound chimes muted.' : 'Sound chimes enabled.');
+      break;
+    }
+
+    case 'toggle-theme': {
+      state.profile.theme = state.profile.theme === 'light' ? 'dark' : 'light';
+      playSoftTap(isMuted());
+      persist();
+      renderView();
+      showToast(state.profile.theme === 'light' ? 'Are.na Paper Light active.' : 'Opal Obsidian Dark active.');
       break;
     }
 
@@ -1430,8 +1524,8 @@ async function handleAction(action, target, event) {
 function applyPatchFromText(raw, closeAfter = false) {
   try {
     const parsed = extractPatchJSON(raw);
-    const validation = validateQuestOSPatch(parsed);
-    if (!validation.ok) {
+    const validation = validateQuestOSPatch(parsed, state);
+    if (!validation.valid) {
       showToast(validation.errors?.[0] || 'Patch validation failed.');
       return;
     }
@@ -1478,8 +1572,9 @@ function initEventListeners() {
     } else {
       syncJournalDraftFromDOM();
       ui.activeTab = 'system';
+      ui.systemSection = 'sync';
       renderView();
-      document.getElementById('cloud-sync-section')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+      window.scrollTo({ top: 0, behavior: 'instant' });
     }
   });
 
@@ -1488,30 +1583,13 @@ function initEventListeners() {
     openSheet('breaker', renderCircuitBreakerSheet(breaker));
   });
 
-  document.getElementById('sound-btn')?.addEventListener('click', () => {
-    state.profile.soundMuted = !isMuted();
-    persist();
-    updateTopChrome();
-    if (!isMuted()) playSoftTap(false);
-    showToast(isMuted() ? 'Sound chimes muted.' : 'Sound chimes enabled.');
-  });
-
   document.getElementById('theme-btn')?.addEventListener('click', () => {
     state.profile.theme = state.profile.theme === 'light' ? 'dark' : 'light';
     playSoftTap(isMuted());
     persist();
     updateTopChrome();
+    if (ui.activeTab === 'system' && ui.systemSection === 'kit') renderView();
     showToast(state.profile.theme === 'light' ? 'Are.na Paper Light active.' : 'Opal Obsidian Dark active.');
-  });
-
-  document.getElementById('context-mode-bar')?.addEventListener('click', (e) => {
-    const btn = e.target.closest('.seg-btn');
-    if (!btn || !btn.dataset.mode) return;
-    commitState(setContextMode(state, btn.dataset.mode, refDate));
-    playSoftTap(isMuted());
-    persist({ syncRemote: true });
-    renderView();
-    showToast(`Context mode: ${btn.textContent.trim()}.`);
   });
 
   // 5-Tab Liquid Glass Dock

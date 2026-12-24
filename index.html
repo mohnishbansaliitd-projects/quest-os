@@ -30,38 +30,27 @@
 </head>
 <body>
   <div class="app-shell">
-    <header class="top-bar">
-      <div class="top-bar-main">
-        <div class="brand-lockup">
-          <span class="brand-mark">QUESTOS</span>
-          <span class="brand-date" id="top-date">THU · 24 DEC</span>
-        </div>
-        <div class="top-actions">
-          <button type="button" class="top-sync-btn" id="top-sync-btn" aria-label="Multi-device cloud sync status" title="Multi-device cloud sync">
-            <span class="sync-status-dot is-local" id="top-sync-dot"></span>
-            <span id="top-sync-label">LOCAL</span>
-          </button>
-          <button type="button" class="sos-trigger" id="sos-btn" aria-label="Open 60-second Stoic Circuit Breaker">
-            <span>SOS 60S</span>
-          </button>
-          <button type="button" class="icon-btn" id="sound-btn" aria-label="Toggle sound chimes" title="Toggle sound chimes"></button>
-          <button type="button" class="icon-btn" id="theme-btn" aria-label="Switch Opal Dark and Are.na Light theme" title="Switch theme"></button>
-        </div>
+    <header class="calm-topbar">
+      <div class="calm-topbar-left">
+        <span class="calm-date" id="top-date">THU · 24 DEC</span>
+        <button type="button" class="calm-mode-btn" id="context-mode-trigger" data-action="open-context-mode" data-mode="normal" aria-label="Switch Context Mode">
+          <span class="calm-mode-dot" id="top-mode-dot" data-mode="normal"></span>
+          <span id="top-mode-label">Normal</span>
+          <span class="calm-chevron" id="top-mode-chevron"></span>
+        </button>
       </div>
-      <div class="top-bar-modes">
-        <div class="segmented-control segmented-control--compact" id="context-mode-bar" role="group" aria-label="Context Mode">
-          <button type="button" class="seg-btn is-active" data-mode="normal" aria-pressed="true">Normal</button>
-          <button type="button" class="seg-btn" data-mode="exam_crunch" aria-pressed="false">Exam</button>
-          <button type="button" class="seg-btn" data-mode="travel" aria-pressed="false">Travel</button>
-          <button type="button" class="seg-btn" data-mode="recovery" aria-pressed="false">Recovery</button>
-        </div>
+      <div class="calm-top-actions">
+        <button type="button" class="calm-icon-btn" id="top-sync-btn" aria-label="Multi-device cloud sync status" title="Multi-device cloud sync">
+          <span id="top-sync-icon"></span>
+          <span class="sync-status-dot is-local" id="top-sync-dot"></span>
+        </button>
+        <button type="button" class="calm-sos-pill" id="sos-btn" aria-label="Open 60-second Stoic Circuit Breaker">SOS</button>
+        <button type="button" class="calm-icon-btn" id="theme-btn" aria-label="Switch Opal Dark and Are.na Light theme" title="Switch theme"></button>
       </div>
     </header>
 
     <main id="view-root" class="view-root" aria-live="polite"></main>
   </div>
-
-  <div id="sticky-cta-wrap" class="sticky-cta-wrap"></div>
 
   <nav class="tab-dock" id="tab-dock" aria-label="Primary navigation">
     <button type="button" class="tab-btn flashlight-tab active" data-tab="today" aria-current="page">

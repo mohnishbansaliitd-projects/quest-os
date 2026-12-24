@@ -1,7 +1,7 @@
-// QuestOS v2 — Offline-First Cache-First Service Worker
+// QuestOS v3 — Offline-First Cache-First Service Worker ("Calm Unlock")
 // Strictly bypasses /api/*, /media/*, and cross-origin api.github.com so live sync never goes stale.
 
-const CACHE_NAME = 'quest-os-v2-cloud';
+const CACHE_NAME = 'quest-os-v3-calm';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
