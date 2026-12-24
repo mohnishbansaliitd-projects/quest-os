@@ -1,15 +1,20 @@
-// QuestOS v3 — Offline-First Cache-First Service Worker ("Calm Unlock")
+// QuestOS v4 — Offline-First Cache-First Service Worker ("Living Sanctuary")
 // Strictly bypasses /api/*, /media/*, and cross-origin api.github.com so live sync never goes stale.
 
-const CACHE_NAME = 'quest-os-v3-calm';
+const CACHE_NAME = 'quest-os-v4-sanctuary';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
   './styles.css',
   './manifest.webmanifest',
-  './fonts/DepartureMono-Regular.woff2',
+  './fonts/InstrumentSerif-Regular.woff2',
+  './fonts/InstrumentSerif-Italic.woff2',
   './fonts/Geist-Variable.woff2',
   './fonts/GeistMono-Variable.woff2',
+  './assets/worlds/seeded_clearing.jpg',
+  './assets/worlds/sunlit_grove.jpg',
+  './assets/worlds/terrace_homestead.jpg',
+  './assets/worlds/sacred_valley.jpg',
   './src/model.js',
   './src/icons.js',
   './src/components.js',

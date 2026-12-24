@@ -1,10 +1,12 @@
 /**
- * QuestOS v3 — Pure View & Component Renderers ("Calm Unlock")
- * Visual Identity: Opal × Are.na × Structured × Bear × Vestaboard × HabitKit
+ * QuestOS v4 — Pure View & Component Renderers ("Living Sanctuary")
+ * Visual Identity: Living Sanctuary (Alto's Odyssey × Ghibli Dusk × Opal × Are.na × Liquid Glass)
+ * Palette: Golden-Hour Amber (#E8B45F / #8A4E12), Oxblood Rose-Crimson (#E27B74 / #7E1D22),
+ *          Warm Ivory / Obsidian Charcoal (#E8E3D5 / #1D1E22)
  * Strict Anti-Slop Rules:
- *   - ZERO circular progress gauges or rings
  *   - ZERO raw emojis
- *   - ZERO neon SaaS gradients
+ *   - ZERO Silkscreen / Departure Mono
+ *   - ZERO native <select> on Focus
  */
 
 import { icon } from './icons.js';
@@ -22,11 +24,14 @@ import {
   DAY_LABELS,
   ENERGY_LEVELS,
   FRICTION_TAGS,
+  GITA_WISDOM_BUBBLES,
   GUARDRAIL_PORTFOLIO,
   PHILOSOPHY_LENSES,
   PHILOSOPHY_LENS_MAP,
   PILLARS,
   PILLAR_MAP,
+  QUEST_PRIORITIES,
+  SANCTUARY_WORLDS,
   STATE_WORDS,
   STOIC_CIRCUIT_BREAKER,
   STOIC_DECK_CARDS,
@@ -38,13 +43,16 @@ import {
   computeHeatmapData,
   computeMomentumScore,
   computePillarBalance,
+  computePriorityRings,
   computeReadiness,
+  computeSanctuaryProgress,
   computeSunsetCountdowns,
   ensureDayLog,
   formatShortDate,
   getActiveReminders,
   getPhilosophyLensStats,
   getTimelineForDate,
+  getVacationFreeBlocks,
   matchCampusGaps,
   parseNaturalCapture,
   setContextMode,
@@ -134,8 +142,71 @@ function formatClockSeconds(totalSeconds) {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
+function formatShortMonthDay(iso) {
+  if (!iso || typeof iso !== 'string') return '';
+  const parts = iso.split('-').map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return iso;
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return `${months[clamp(parts[1] - 1, 0, 11)]} ${parts[2]}`;
+}
+
+function formatFlapDate(iso) {
+  if (!iso || typeof iso !== 'string') return '';
+  const parts = iso.split('-').map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return iso.toUpperCase();
+  const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+  return `${months[clamp(parts[1] - 1, 0, 11)]} ${String(parts[2]).padStart(2, '0')}`;
+}
+
+function pillarIconName(pillar) {
+  switch (pillar) {
+    case 'academics':
+      return 'graph';
+    case 'commitments':
+      return 'briefcase';
+    case 'vitality':
+      return 'dumbbell';
+    case 'philosophy':
+      return 'book';
+    case 'ai_fluency':
+      return 'zap';
+    case 'joy_social':
+      return 'tree';
+    default:
+      return 'graph';
+  }
+}
+
+function normalizePriority(q) {
+  const p = String(q?.priority || '').toLowerCase();
+  if (QUEST_PRIORITIES.includes(p)) return p;
+  if (q?.pillar === 'academics' || q?.tier === 'main') return 'p1';
+  if (q?.pillar === 'commitments') return 'p2';
+  return 'p3';
+}
+
+function priorityRank(p) {
+  return p === 'p1' ? 0 : p === 'p2' ? 1 : 2;
+}
+
+function sortQuestsByPriority(quests) {
+  return [...(quests || [])].sort((a, b) => {
+    if (Boolean(a.completed) !== Boolean(b.completed)) return a.completed ? 1 : -1;
+    const ra = priorityRank(normalizePriority(a));
+    const rb = priorityRank(normalizePriority(b));
+    if (ra !== rb) return ra - rb;
+    return 0;
+  });
+}
+
+function priorityToneClass(priority) {
+  if (priority === 'p1') return 'is-p1';
+  if (priority === 'p2') return 'is-p2';
+  return 'is-p3';
+}
+
 /* --------------------------------------------------------------------------
- * Shared Micro-Components (Zero Circular Gauges)
+ * Shared Micro-Components
  * -------------------------------------------------------------------------- */
 
 function renderLinearMeter(pct, { pillar = '', size = '', label = '' } = {}) {
@@ -146,67 +217,6 @@ function renderLinearMeter(pct, { pillar = '', size = '', label = '' } = {}) {
   return `<div class="linear-meter${sizeCls}"${pillarAttr} role="progressbar" aria-valuenow="${safePct}" aria-valuemin="0" aria-valuemax="100"${aria}>
     <div class="linear-meter-fill" style="width: ${safePct}%"></div>
   </div>`;
-}
-
-function renderCircadianSvg(circadian) {
-  const pts = (circadian?.points || []).filter((p) => p.hour >= 7 && p.hour <= 23);
-  if (!pts.length) return '';
-  const height = 240;
-  const width = 18;
-  const coords = pts.map((p, i) => {
-    const y = Math.round((i / Math.max(1, pts.length - 1)) * (height - 16) + 8);
-    const x = Math.round(3 + (clamp(p.energyPct, 10, 100) / 100) * (width - 6));
-    return `${x},${y}`;
-  });
-  const areaCoords = `2,8 ${coords.join(' ')} 2,${height - 8}`;
-  return `<svg class="circadian-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-label="Circadian energy wave">
-    <polygon points="${areaCoords}" fill="var(--pillar-vitality)" fill-opacity="0.14" />
-    <polyline points="${coords.join(' ')}" fill="none" stroke="var(--pillar-vitality)" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
-  </svg>`;
-}
-
-function renderCircadianSparkline(circadian, nowMin) {
-  const pts = (circadian?.points || []).filter((p) => p.hour >= 7 && p.hour <= 23);
-  if (!pts.length) return '';
-  const width = 180;
-  const height = 22;
-  const coords = pts.map((p, i) => {
-    const x = Math.round((i / Math.max(1, pts.length - 1)) * (width - 8) + 4);
-    const y = Math.round(height - 3 - (clamp(p.energyPct, 10, 100) / 100) * (height - 6));
-    return { x, y, hour: p.hour, energyPct: p.energyPct };
-  });
-  const line = coords.map((c) => `${c.x},${c.y}`).join(' ');
-  const area = `4,${height - 2} ${line} ${width - 4},${height - 2}`;
-
-  // Current time dot clamped inside 07:00..23:00
-  const clampedHour = clamp(nowMin / 60, 7, 23);
-  const ratio = (clampedHour - 7) / 16;
-  const dotIdx = clamp(Math.round(ratio * (coords.length - 1)), 0, coords.length - 1);
-  const dot = coords[dotIdx];
-
-  return `<svg class="calm-circadian-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-label="Circadian energy wave">
-    <polygon points="${area}" fill="var(--pillar-vitality)" fill-opacity="0.12" />
-    <polyline points="${line}" fill="none" stroke="var(--pillar-vitality)" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" />
-    <line x1="${dot.x}" y1="2" x2="${dot.x}" y2="${height - 2}" stroke="var(--ink)" stroke-opacity="0.32" stroke-width="1" stroke-dasharray="2 2" />
-  </svg>`;
-}
-
-function getCurrentMinutesOfDay() {
-  const now = new Date();
-  return now.getHours() * 60 + now.getMinutes();
-}
-
-function pickNextTwoBlocks(timeline, nowMin) {
-  const nonSleep = (timeline || []).filter((b) => b.kind !== 'sleep');
-  const pool = nonSleep.length ? nonSleep : timeline || [];
-  const upcoming = pool.filter((b) => b.endMin > nowMin);
-  if (upcoming.length >= 2) {
-    return { blocks: upcoming.slice(0, 2), label: 'UP NEXT' };
-  }
-  if (upcoming.length === 1) {
-    return { blocks: upcoming, label: 'UP NEXT' };
-  }
-  return { blocks: pool.slice(0, 2), label: "TODAY'S ANCHORS" };
 }
 
 function renderVestaboardRow(sunset) {
@@ -257,8 +267,15 @@ export function renderCapturePreviewHTML(rawText, refDate) {
   return chips.join('');
 }
 
+function getActiveWorldMeta(state, refDate, tabFallback = 'seeded_clearing') {
+  const progress = computeSanctuaryProgress(state, refDate);
+  const chosenId = state.profile?.sanctuaryWorld || tabFallback;
+  const world = SANCTUARY_WORLDS.find((w) => w.id === chosenId) || progress.activeWorld || SANCTUARY_WORLDS[0];
+  return { world, progress };
+}
+
 /* --------------------------------------------------------------------------
- * TAB 1: TODAY (Calm Unlock — Hero, Next 2 Events, Quests, Whisper Drawers)
+ * TAB 1: TODAY (Hero + 3-Card Swipeable Floating Glass Carousel)
  * -------------------------------------------------------------------------- */
 
 export function renderTodayView({ state, refDate, ui }) {
@@ -268,25 +285,28 @@ export function renderTodayView({ state, refDate, ui }) {
   const timeline = getTimelineForDate(state, refDate);
   const gapResult = matchCampusGaps(state, refDate);
   const circadian = computeCircadianCurve(state, refDate);
-  const momentum = computeMomentumScore(state, refDate, 14);
+  const vacation = getVacationFreeBlocks(state, refDate);
+  const { world, progress } = getActiveWorldMeta(state, refDate, 'seeded_clearing');
   const modeMeta = CONTEXT_MODE_MAP[readiness.contextMode] || CONTEXT_MODE_MAP.normal;
   const pulse = log.pulse || {};
-  const nowMin = getCurrentMinutesOfDay();
 
   const quests = log.quests || [];
   const activeQuests = quests.filter((q) => !q.pausedByWellbeing && !q.pausedByShield && !q.pausedByMode);
   const pausedQuests = quests.filter((q) => q.pausedByWellbeing || q.pausedByShield || q.pausedByMode);
-  const completedCount = activeQuests.filter((q) => q.completed).length;
-  const totalCount = activeQuests.length;
-  const dayPct = totalCount ? Math.round((completedCount / totalCount) * 100) : 0;
+  const sortedQuests = sortQuestsByPriority(activeQuests);
+  const openQuests = sortedQuests.filter((q) => !q.completed);
 
-  // Sort active quests: incomplete first, completed dimmed below
-  const sortedQuests = [
-    ...activeQuests.filter((q) => !q.completed),
-    ...activeQuests.filter((q) => q.completed),
-  ];
+  const slideIdx = clamp(Number(ui.todaySlide) || 0, 0, 2);
 
-  // 1. Dismissible Advance Reminders Strip (ONLY when active)
+  // Determine the active quest for Card 3 (Objectives)
+  const activeObjQuest =
+    activeQuests.find((q) => q.id === ui.activeObjectiveQuestId) ||
+    openQuests.find((q) => (q.objectives || []).length > 0) ||
+    openQuests[0] ||
+    sortedQuests[0] ||
+    null;
+
+  // 1. Dismissible Advance Reminders Strip (only when active)
   const reminderStripHtml = reminders.length
     ? `<section class="reminder-strip" aria-label="Active advance reminders">
         ${reminders
@@ -303,7 +323,21 @@ export function renderTodayView({ state, refDate, ui }) {
       </section>`
     : '';
 
-  // 2. Frameless Breathing Hero + Whisper Unlock for Check-In & Stoic Deck
+  // 2. Hero Telemetry (Zero Quick Capture, Zero Circadian Wave)
+  const stateLabel = STATE_WORDS.find((s) => s.id === pulse.stateWord)?.label || 'Sharp';
+  const italicWord = vacation.isVacation
+    ? 'Solstice'
+    : readiness.contextMode !== 'normal'
+      ? modeMeta.shortLabel
+      : readiness.tier === 'red'
+        ? 'Rest'
+        : readiness.tier === 'amber'
+          ? 'Steady'
+          : 'Clarity';
+  const vacationCopy = vacation.isVacation
+    ? `No classes until ${formatShortMonthDay(vacation.vacationUntil)}`
+    : `${modeMeta.label} · ${activeQuests.filter((q) => q.completed).length}/${activeQuests.length} done`;
+
   const sleepDebt = readiness.sleepDebtAdvisory || { status: 'clear', label: 'Sleep Floor Intact', advisory: '' };
   const sleepChipCls = sleepDebt.status === 'trim' ? 'is-trim' : sleepDebt.status === 'watch' ? 'is-watch' : 'is-ok';
   const deckIdx = clamp(Number(ui.stoicDeckIndex) || 0, 0, STOIC_DECK_CARDS.length - 1);
@@ -344,11 +378,8 @@ export function renderTodayView({ state, refDate, ui }) {
     </div>`;
   }
 
-  const tierCls = readiness.tier === 'red' ? 'is-red' : readiness.tier === 'amber' ? 'is-amber' : 'is-green';
-  const heroEyebrow = `${readiness.contextMode !== 'normal' ? `${modeMeta.shortLabel.toUpperCase()} · ` : ''}${String(pulse.stateWord || 'Composed').toUpperCase()} · ~${readiness.capacityPct}%`;
-
   const checkinDrawerHtml = ui.openTodayCheckin
-    ? `<div class="calm-drawer">
+    ? `<div class="v4-glass-drawer">
         <div class="stoic-deck">
           <div class="bandwidth-row" role="group" aria-label="Energy bandwidth">
             ${ENERGY_LEVELS.map(
@@ -408,7 +439,7 @@ export function renderTodayView({ state, refDate, ui }) {
                     </div>
                     <div style="display:flex;align-items:center;gap:6px;">
                       <button type="button" class="btn-ghost btn-sm" data-action="deck-prev">Prev</button>
-                      <button type="button" class="btn-secondary btn-sm" data-action="deck-save">Save Card</button>
+                      <button type="button" class="btn-secondary btn-sm" data-action="deck-save">Save</button>
                       <button type="button" class="btn-ghost btn-sm" data-action="deck-next">Next</button>
                     </div>
                   </div>
@@ -419,27 +450,31 @@ export function renderTodayView({ state, refDate, ui }) {
       </div>`
     : '';
 
-  const heroHtml = `<section class="calm-hero" aria-label="Today readiness summary">
-    <span class="calm-eyebrow">${esc(heroEyebrow)}</span>
-    <div class="calm-hero-metric">
-      <span class="calm-hero-num">${completedCount}</span>
-      <span class="calm-hero-den">/ ${totalCount}</span>
+  const heroHtml = `<section class="v4-hero" aria-label="Readiness telemetry">
+    <div class="v4-hero-title-row">
+      <h1 class="v4-hero-display tabular">${esc(stateLabel)} · ${readiness.capacityPct}%</h1>
+      <span class="v4-hero-serif">${esc(italicWord)}</span>
     </div>
-    <span class="calm-hero-sub">CLEARED TODAY</span>
-    <div class="calm-hairline" role="progressbar" aria-valuenow="${dayPct}" aria-valuemin="0" aria-valuemax="100" aria-label="Daily quest progress">
-      <span class="calm-hairline-fill ${tierCls}" style="width: ${dayPct}%"></span>
+    <div class="v4-hero-meta-row">
+      <span class="v4-peak-pill tabular">
+        <span class="v4-dot-amber" aria-hidden="true"></span>
+        <span>Peak ${esc(circadian.peakWindow)}</span>
+      </span>
+      <span class="v4-hero-context">${esc(vacationCopy)}</span>
     </div>
-    <button type="button" class="calm-whisper-btn" data-action="toggle-drawer" data-drawer="todayCheckin" aria-expanded="${ui.openTodayCheckin ? 'true' : 'false'}">
-      <span>Peak ${esc(circadian.peakWindow)} · ${esc(pulse.sleep || '7h')} sleep · Momentum ${momentum.score}</span>
-      <span class="calm-chevron-inline${ui.openTodayCheckin ? ' is-open' : ''}">${icon('chevron-down', 12)}</span>
-    </button>
+    <div class="v4-hero-whisper-row">
+      <button type="button" class="v4-whisper-pill" data-action="toggle-drawer" data-drawer="todayCheckin" aria-expanded="${ui.openTodayCheckin ? 'true' : 'false'}">
+        <span class="v4-dot-highlight" aria-hidden="true"></span>
+        <span>${esc(world.title)} · ${progress.tendedToday} tended today</span>
+        <span class="calm-chevron-inline${ui.openTodayCheckin ? ' is-open' : ''}">${icon('chevron-down', 11)}</span>
+      </button>
+    </div>
     ${checkinDrawerHtml}
   </section>`;
 
-  // 3. Active Context Mode Banner (ONLY when not normal)
   const modeBannerHtml =
     readiness.contextMode !== 'normal'
-      ? `<section class="calm-mode-banner" data-mode="${esc(readiness.contextMode)}" aria-label="Active context mode">
+      ? `<section class="calm-mode-banner v4-glass-surface" data-mode="${esc(readiness.contextMode)}" aria-label="Active context mode">
           <div class="calm-mode-banner-copy">
             <strong>${esc(modeMeta.label)}</strong>
             <span>Cap ${readiness.mainCap} main · ${pausedQuests.length} paused${readiness.vitalityXpMultiplier > 1 ? ' · 1.5x Vitality' : ''}</span>
@@ -451,56 +486,203 @@ export function renderTodayView({ state, refDate, ui }) {
         </section>`
       : '';
 
-  // 4. Clean 1-Line Quick Capture
-  const capturePreviewHtml = renderCapturePreviewHTML(ui.captureDraft, refDate);
-  const captureBarHtml = `<section class="calm-capture" aria-label="Natural-language quick capture">
-    <form class="capture-row" id="quick-capture-form">
-      <input
-        type="text"
-        id="capture-input"
-        class="capture-input"
-        value="${esc(ui.captureDraft || '')}"
-        placeholder="Capture quest or event..."
-        autocomplete="off"
-      />
-      <div class="capture-actions">
-        <button type="button" class="calm-capture-icon" data-action="open-camera-capture" title="Snap whiteboard or notice" aria-label="Snap or upload image">
-          ${icon('camera', 16)}
-        </button>
-        <button type="submit" class="calm-capture-submit" aria-label="Add capture">
-          ${icon('plus', 16)}
-        </button>
+  // 3. Card 1 — Up Next (Vacation Free Block Spotlight + 2 Anchors)
+  const primaryFree = (vacation.freeBlocks || [])[0] || null;
+  const topP1Quest = openQuests.find((q) => normalizePriority(q) === 'p1') || openQuests[0] || null;
+  const nonSleepAnchors = (vacation.anchors || []).filter((a) => a.kind !== 'sleep' && a.kind !== 'life');
+  const anchorPool = nonSleepAnchors.length ? nonSleepAnchors : (vacation.anchors || []).filter((a) => a.kind !== 'sleep');
+  const displayAnchors = anchorPool.slice(0, 2);
+
+  const freeBlockSpotlightHtml = primaryFree
+    ? `<button type="button" class="v4-free-block" data-action="open-free-block-slot" data-start="${esc(primaryFree.startTime)}" data-end="${esc(primaryFree.endTime)}" data-dur="${primaryFree.durationMin}">
+        <div class="v4-free-block-copy">
+          <span class="v4-eyebrow-amber tabular">${esc(primaryFree.startTime)} – ${esc(primaryFree.endTime)} · OPEN</span>
+          <p class="v4-free-block-title tabular">Free Block · ${formatDuration(primaryFree.durationMin)}</p>
+          <p class="v4-free-block-sub">${topP1Quest ? `Tap to slot ${esc(topP1Quest.title)}` : 'Tap to slot a focused block'}</p>
+        </div>
+        <span class="v4-amber-chip">+ Slot</span>
+      </button>`
+    : `<button type="button" class="v4-free-block" data-action="open-add-event">
+        <div class="v4-free-block-copy">
+          <span class="v4-eyebrow-amber">SCHEDULE</span>
+          <p class="v4-free-block-title">Open Canvas Today</p>
+          <p class="v4-free-block-sub">Tap to anchor a deep block or event</p>
+        </div>
+        <span class="v4-amber-chip">+ Event</span>
+      </button>`;
+
+  const cardUpNextHtml = `<article class="v4-carousel-card${slideIdx === 0 ? ' is-current' : ' is-peek'}" data-card="0" aria-label="Up Next">
+    <div class="v4-card-head">
+      <div>
+        <span class="v4-eyebrow-amber">${vacation.isVacation ? 'VACATION WINDOW' : 'TODAY SCHEDULE'}</span>
+        <h2 class="v4-card-title">Up Next</h2>
       </div>
-    </form>
-    ${capturePreviewHtml ? `<div class="capture-preview" id="capture-preview">${capturePreviewHtml}</div>` : `<div class="capture-preview" id="capture-preview"></div>`}
-  </section>`;
+      <span class="v4-meta-pill">${vacation.isVacation ? `${esc(formatShortMonthDay(vacation.vacationUntil))} · Resume` : `${timeline.length} blocks`}</span>
+    </div>
 
-  // 5. Up Next — ONLY Next 2 Timeline Events + Minimal Circadian Sparkline
-  const { blocks: nextBlocks, label: nextLabel } = pickNextTwoBlocks(timeline, nowMin);
+    ${freeBlockSpotlightHtml}
 
-  const nextListHtml = nextBlocks.length
-    ? `<div class="calm-next-list">
-        ${nextBlocks
-          .map((b) => {
-            const tag = b.kind === 'detour' ? 'DETOUR' : b.anchored ? 'LOCK' : 'FLEX';
-            return `<div class="calm-next-row" data-pillar="${esc(b.pillar || 'commitments')}">
-              <span class="calm-next-time tabular">${esc(b.startTime)}</span>
-              <span class="calm-next-title">${esc(b.title)}</span>
-              <span class="calm-next-tag">${tag}</span>
-            </div>`;
-          })
-          .join('')}
-      </div>`
-    : `<div class="calm-empty-line">Open canvas today. Add an event or start a focus block.</div>`;
+    <div class="v4-anchor-list">
+      ${
+        displayAnchors.length
+          ? displayAnchors
+              .map((a) => {
+                const pTone = a.pillar === 'vitality' ? 'is-ivory' : a.pillar === 'commitments' ? 'is-crimson' : 'is-amber';
+                const tag = a.kind === 'detour' ? 'Detour' : a.pillar === 'vitality' ? 'Gym' : a.anchored ? 'Anchor' : 'Flex';
+                return `<div class="v4-anchor-row">
+                  <div class="v4-anchor-left">
+                    <span class="v4-anchor-time tabular">${esc(a.startTime)}</span>
+                    <div class="v4-anchor-copy">
+                      <p class="v4-anchor-title">${esc(a.title)}</p>
+                      <p class="v4-anchor-sub">${esc(PILLAR_MAP[a.pillar]?.shortName || 'Block')} · ${formatDuration(a.durationMin)}</p>
+                    </div>
+                  </div>
+                  <span class="v4-anchor-tag ${pTone}">${tag}</span>
+                </div>`;
+              })
+              .join('')
+          : `<p class="v4-muted-line">No anchored classes today. Guard your deep work window.</p>`
+      }
+    </div>
 
-  // Full timeline drawer (unlocked only when toggled)
+    <div class="v4-card-foot-row">
+      <button type="button" class="v4-ghost-link" data-action="open-detour">${icon('detour', 12)} <span>+ Detour</span></button>
+      <button type="button" class="v4-ghost-link" data-action="toggle-drawer" data-drawer="todayFullTimeline" aria-expanded="${ui.openTodayFullTimeline ? 'true' : 'false'}">
+        <span>Full Day (${timeline.length})</span>
+        <span class="calm-chevron-inline${ui.openTodayFullTimeline ? ' is-open' : ''}">${icon('chevron-down', 12)}</span>
+      </button>
+    </div>
+  </article>`;
+
+  // 4. Card 2 — Priority-Ordered Quests (P1 -> P2 -> P3)
+  const renderQuestCardRow = (q) => {
+    const p = normalizePriority(q);
+    const pTone = priorityToneClass(p);
+    const pLabel = p.toUpperCase();
+    const objList = q.objectives || [];
+    const objDone = objList.filter((o) => o.done).length;
+    const subParts = [
+      formatDuration(q.durationMin),
+      objList.length ? `${objDone}/${objList.length} obj` : (PILLAR_MAP[q.pillar]?.shortName || q.pillar),
+    ];
+    if (q.slipped) subParts.push('Slipped');
+
+    return `<div class="v4-quest-item ${pTone}${q.completed ? ' is-done' : ''}" data-quest-id="${esc(q.id)}">
+      <button type="button" class="v4-quest-icon-box ${pTone}" data-action="toggle-quest" data-quest-id="${esc(q.id)}" aria-label="${q.completed ? 'Mark incomplete' : 'Complete quest'}: ${esc(q.title)}" aria-pressed="${q.completed ? 'true' : 'false'}">
+        ${q.completed ? icon('check', 18) : icon(pillarIconName(q.pillar), 19)}
+      </button>
+      <div class="v4-quest-copy">
+        <div class="v4-quest-title-row">
+          <button type="button" class="v4-priority-pill ${pTone}" data-action="cycle-quest-priority" data-quest-id="${esc(q.id)}" title="Tap to cycle priority (P1 / P2 / P3)">${pLabel}</button>
+          <span class="v4-quest-title">${esc(q.title)}</span>
+        </div>
+        <p class="v4-quest-sub tabular">${esc(subParts.join(' · '))}</p>
+      </div>
+      ${
+        !q.completed
+          ? `<div class="v4-quest-cta-col">
+              <div class="v4-bezel-sm ${pTone}">
+                <button type="button" class="v4-start-btn ${pTone}" data-action="focus-quest" data-quest-id="${esc(q.id)}">Start</button>
+              </div>
+              <button type="button" class="v4-slip-micro" data-action="open-slip" data-quest-id="${esc(q.id)}">Slip</button>
+            </div>`
+          : `<span class="v4-done-micro">Done</span>`
+      }
+    </div>`;
+  };
+
+  const cardQuestsHtml = `<article class="v4-carousel-card${slideIdx === 1 ? ' is-current' : ' is-peek'}" data-card="1" aria-label="Active Quests">
+    <div class="v4-card-head">
+      <div>
+        <span class="v4-eyebrow-amber">P1 FIRST</span>
+        <h2 class="v4-card-title">Active Quests</h2>
+      </div>
+      <div class="v4-card-head-right">
+        <span class="v4-count-chip tabular">${openQuests.length} queued</span>
+        <button type="button" class="v4-ghost-icon-btn" data-action="open-add-quest" aria-label="Add quest" title="Add quest">${icon('plus', 14)}</button>
+      </div>
+    </div>
+
+    <div class="v4-quest-list">
+      ${
+        sortedQuests.length
+          ? sortedQuests.slice(0, 4).map(renderQuestCardRow).join('')
+          : `<p class="v4-muted-line">All clear for today. Add a focused quest when ready.</p>`
+      }
+    </div>
+
+    ${
+      sortedQuests.length > 4
+        ? `<div class="v4-card-foot-row"><span class="v4-muted-micro">${sortedQuests.length - 4} more queued in Focus picker</span><button type="button" class="v4-ghost-link" data-action="open-add-quest">+ Quest</button></div>`
+        : pausedQuests.length
+          ? `<button type="button" class="v4-ghost-link" data-action="toggle-drawer" data-drawer="todayPaused" aria-expanded="${ui.openTodayPaused ? 'true' : 'false'}">
+              <span>${pausedQuests.length} paused by ${esc(readiness.contextMode !== 'normal' ? modeMeta.shortLabel : 'Recovery')}</span>
+              <span class="calm-chevron-inline${ui.openTodayPaused ? ' is-open' : ''}">${icon('chevron-down', 11)}</span>
+            </button>`
+          : ''
+    }
+  </article>`;
+
+  // 5. Card 3 — Active Quest Objectives Checklist
+  const objList = activeObjQuest?.objectives || [];
+  const objDoneCount = objList.filter((o) => o.done).length;
+  const activeObjPillarLabel = activeObjQuest
+    ? `${normalizePriority(activeObjQuest).toUpperCase()} · ${PILLAR_MAP[activeObjQuest.pillar]?.shortName || 'QUEST'}`
+    : 'OBJECTIVES';
+
+  const cardObjectivesHtml = `<article class="v4-carousel-card${slideIdx === 2 ? ' is-current' : ' is-peek'}" data-card="2" aria-label="Objectives">
+    <div class="v4-card-head">
+      <div style="min-width:0;">
+        <span class="v4-eyebrow-amber">${esc(activeObjPillarLabel)}</span>
+        <h2 class="v4-card-title">Objectives</h2>
+      </div>
+      <span class="v4-meta-count tabular">${objDoneCount} / ${objList.length} done</span>
+    </div>
+
+    ${activeObjQuest ? `<p class="v4-obj-parent">${esc(activeObjQuest.title)}</p>` : ''}
+
+    <div class="v4-obj-list">
+      ${
+        objList.length
+          ? objList
+              .map(
+                (o) => `<button type="button" class="v4-obj-row${o.done ? ' is-done' : ''}" data-action="toggle-objective" data-quest-id="${esc(activeObjQuest.id)}" data-objective-id="${esc(o.id)}">
+                  <span class="v4-obj-box${o.done ? ' is-done' : ''}">${o.done ? icon('check', 11) : ''}</span>
+                  <span class="v4-obj-text">${esc(o.title)}</span>
+                </button>`
+              )
+              .join('')
+          : `<p class="v4-muted-line">Break this quest into small concrete steps below.</p>`
+      }
+    </div>
+
+    ${
+      activeObjQuest
+        ? `<form id="today-add-objective-form" class="v4-inline-add-form" data-quest-id="${esc(activeObjQuest.id)}">
+            <input type="text" id="today-obj-input" class="v4-inline-input" placeholder="+ Add objective..." autocomplete="off" />
+            <button type="submit" class="v4-inline-add-btn" aria-label="Add objective">${icon('plus', 14)}</button>
+          </form>
+          <div class="v4-bezel-primary">
+            <button type="button" class="v4-primary-pill-btn" data-action="focus-quest" data-quest-id="${esc(activeObjQuest.id)}">
+              <span>Launch Focus Sanctuary</span>
+            </button>
+          </div>`
+        : `<div class="v4-bezel-primary">
+            <button type="button" class="v4-primary-pill-btn" data-action="open-add-quest">
+              <span>Add First Quest</span>
+            </button>
+          </div>`
+    }
+  </article>`;
+
+  // Full Day Drawer (below carousel when toggled from Card 1)
   const timelineItems = [];
   timeline.forEach((blk) => timelineItems.push({ sortMin: blk.startMin, kind: 'block', data: blk }));
   (gapResult.gaps || []).forEach((gap) => timelineItems.push({ sortMin: timeToMinutes(gap.startTime), kind: 'gap', data: gap }));
   timelineItems.sort((a, b) => a.sortMin - b.sortMin);
 
   const fullTimelineDrawerHtml = ui.openTodayFullTimeline
-    ? `<div class="calm-drawer calm-drawer--timeline">
+    ? `<section class="v4-glass-drawer v4-section-mx" aria-label="Full day schedule">
         <div class="calm-drawer-toolbar">
           <span class="mono-label">DIP ${esc(circadian.dipWindow)} · 2ND WIND ${esc(circadian.secondWindWindow)}</span>
           <button type="button" class="calm-link-btn" data-action="open-add-event">${icon('plus', 12)} Event</button>
@@ -515,8 +697,7 @@ export function renderTodayView({ state, refDate, ui }) {
                       const questChips = (g.suggestedQuests || [])
                         .slice(0, 2)
                         .map((q) => {
-                          const hasDur = /(\d+\s*[hm]\b)/i.test(String(q.title || ''));
-                          const label = hasDur ? q.title : `${q.title} · ${formatDuration(q.durationMin)}`;
+                          const label = `${q.title} · ${formatDuration(q.durationMin)}`;
                           return `<button type="button" class="gap-chip" data-action="assign-gap-quest" data-quest-id="${esc(q.id)}" data-start="${esc(g.startTime)}" data-title="${esc(q.title)}">${esc(label)}</button>`;
                         })
                         .join('');
@@ -557,117 +738,73 @@ export function renderTodayView({ state, refDate, ui }) {
               : `<div class="calm-empty-line">No timeline blocks scheduled for today.</div>`
           }
         </div>
-      </div>`
+      </section>`
     : '';
 
-  const upNextSectionHtml = `<section class="calm-section" aria-label="Up next timeline">
-    <div class="calm-section-head">
-      <span class="eyebrow">${nextLabel}</span>
-      <div class="calm-inline-actions">
-        <button type="button" class="calm-link-btn" data-action="open-detour">+ Detour</button>
-        <span class="calm-dot-sep" aria-hidden="true">·</span>
-        <button type="button" class="calm-link-btn" data-action="toggle-drawer" data-drawer="todayFullTimeline" aria-expanded="${ui.openTodayFullTimeline ? 'true' : 'false'}">
-          Full day (${timeline.length}) ${ui.openTodayFullTimeline ? '▴' : '▾'}
-        </button>
+  const pausedDrawerHtml =
+    ui.openTodayPaused && pausedQuests.length
+      ? `<section class="v4-glass-drawer v4-section-mx" aria-label="Paused quests">
+          <div class="calm-paused-list">
+            ${pausedQuests
+              .map((q) => {
+                const reason = q.pausedByMode
+                  ? CONTEXT_MODE_MAP[q.pausedByMode]?.shortLabel || q.pausedByMode
+                  : q.pausedByShield
+                    ? 'Shield'
+                    : 'Recovery';
+                return `<div class="calm-quest-row is-paused" data-pillar="${esc(q.pillar)}">
+                  <span class="calm-paused-dot" aria-hidden="true"></span>
+                  <div class="calm-quest-copy">
+                    <div class="calm-quest-title">${esc(q.title)}</div>
+                    <div class="calm-quest-meta"><span>Paused · ${esc(reason)} (zero penalty)</span></div>
+                  </div>
+                </div>`;
+              })
+              .join('')}
+          </div>
+        </section>`
+      : '';
+
+  // 6. Carousel Shell
+  const carouselSectionHtml = `<section class="v4-carousel-section" aria-label="Today command deck">
+    <div class="v4-carousel-nav">
+      <div class="v4-pill-tablist" role="tablist" aria-label="Deck views">
+        <button type="button" role="tab" class="v4-deck-tab${slideIdx === 0 ? ' is-active' : ''}" data-action="carousel-go" data-slide="0" aria-selected="${slideIdx === 0 ? 'true' : 'false'}">Up Next</button>
+        <button type="button" role="tab" class="v4-deck-tab${slideIdx === 1 ? ' is-active' : ''}" data-action="carousel-go" data-slide="1" aria-selected="${slideIdx === 1 ? 'true' : 'false'}">Quests</button>
+        <button type="button" role="tab" class="v4-deck-tab${slideIdx === 2 ? ' is-active' : ''}" data-action="carousel-go" data-slide="2" aria-selected="${slideIdx === 2 ? 'true' : 'false'}">Objectives</button>
+      </div>
+      <div class="v4-carousel-arrows">
+        <button type="button" class="v4-arrow-btn" data-action="carousel-prev" aria-label="Previous card">${icon('chevron-left', 14)}</button>
+        <button type="button" class="v4-arrow-btn" data-action="carousel-next" aria-label="Next card">${icon('chevron-right', 14)}</button>
       </div>
     </div>
-    <div class="calm-circadian-strip" title="Circadian energy wave · Peak ${esc(circadian.peakWindow)}">
-      ${renderCircadianSparkline(circadian, nowMin)}
-      <span class="calm-circadian-label">PEAK ${esc(circadian.peakWindow)}</span>
-    </div>
-    ${nextListHtml}
-    ${fullTimelineDrawerHtml}
-  </section>`;
 
-  // 6. Frameless Today's Quests Checklist
-  const renderQuestRow = (q) => {
-    const pillarInfo = PILLAR_MAP[q.pillar] || PILLAR_MAP.commitments;
-    const statusCls = `${q.completed ? ' is-done' : ''}${q.slipped ? ' is-slipped' : ''}`;
-    return `<article class="calm-quest-row${statusCls}" data-pillar="${esc(q.pillar)}" data-quest-id="${esc(q.id)}">
-      <button type="button" class="quest-check" data-action="toggle-quest" data-quest-id="${esc(q.id)}" aria-label="${q.completed ? 'Mark incomplete' : 'Complete quest'}: ${esc(q.title)}" aria-pressed="${q.completed ? 'true' : 'false'}">
-        <span class="quest-check-inner">${q.completed ? icon('check', 13) : ''}</span>
-      </button>
-      <div class="calm-quest-copy">
-        <div class="calm-quest-title">${esc(q.title)}</div>
-        <div class="calm-quest-meta">
-          <span class="tabular">${formatDuration(q.durationMin)}</span>
-          <span>·</span>
-          <span>${esc(pillarInfo.shortName)}</span>
-          ${q.scheduledStart ? `<span>· ${esc(q.scheduledStart)}</span>` : ''}
-          ${q.slipped ? `<span class="calm-micro-tag">SLIPPED</span>` : ''}
-        </div>
+    <div class="v4-carousel-viewport" id="today-deck-viewport">
+      <div class="v4-carousel-track" id="today-deck-track" data-slide="${slideIdx}">
+        ${cardUpNextHtml}
+        ${cardQuestsHtml}
+        ${cardObjectivesHtml}
       </div>
-      ${
-        !q.completed
-          ? `<div class="calm-quest-actions">
-              <button type="button" class="calm-row-icon-btn" data-action="focus-quest" data-quest-id="${esc(q.id)}" title="Focus on this quest" aria-label="Focus on ${esc(q.title)}">${icon('focus', 14)}</button>
-              <button type="button" class="calm-row-slip-btn" data-action="open-slip" data-quest-id="${esc(q.id)}">Slip</button>
-            </div>`
-          : ''
-      }
-    </article>`;
-  };
-
-  const pausedDrawerHtml = pausedQuests.length
-    ? `<div class="calm-paused-wrap">
-        <button type="button" class="calm-whisper-btn calm-whisper-btn--left" data-action="toggle-drawer" data-drawer="todayPaused" aria-expanded="${ui.openTodayPaused ? 'true' : 'false'}">
-          <span>${pausedQuests.length} paused by ${esc(readiness.contextMode !== 'normal' ? modeMeta.label : 'Recovery')} (zero penalty)</span>
-          <span class="calm-chevron-inline${ui.openTodayPaused ? ' is-open' : ''}">${icon('chevron-down', 12)}</span>
-        </button>
-        ${
-          ui.openTodayPaused
-            ? `<div class="calm-paused-list">
-                ${pausedQuests
-                  .map((q) => {
-                    const reason = q.pausedByMode
-                      ? CONTEXT_MODE_MAP[q.pausedByMode]?.shortLabel || q.pausedByMode
-                      : q.pausedByShield
-                        ? 'Shield'
-                        : 'Recovery';
-                    return `<div class="calm-quest-row is-paused" data-pillar="${esc(q.pillar)}">
-                      <span class="calm-paused-dot" aria-hidden="true"></span>
-                      <div class="calm-quest-copy">
-                        <div class="calm-quest-title">${esc(q.title)}</div>
-                        <div class="calm-quest-meta"><span>Paused · ${esc(reason)}</span></div>
-                      </div>
-                    </div>`;
-                  })
-                  .join('')}
-              </div>`
-            : ''
-        }
-      </div>`
-    : '';
-
-  const questsSectionHtml = `<section class="calm-section" aria-label="Today's quests">
-    <div class="calm-section-head">
-      <span class="eyebrow">QUESTS · ${completedCount}/${totalCount}</span>
-      <button type="button" class="calm-link-btn" data-action="open-add-quest">+ Quest</button>
     </div>
-    <div class="calm-quest-list">
-      ${sortedQuests.length ? sortedQuests.map(renderQuestRow).join('') : `<div class="calm-empty-line">All clear for today. Capture a quest above to add one.</div>`}
-    </div>
-    ${pausedDrawerHtml}
   </section>`;
 
-  // 7. Quiet Bottom Nightly Shutdown CTA (inside scroll flow, zero floating bar clutter)
+  // 7. Compact Speed Nightly Shutdown Pill
   const shutdownDone = Boolean(log?.nightlyShutdownDone);
-  const shutdownFooterHtml = `<button type="button" class="calm-footer-cta" data-action="open-shutdown">
-    <span class="calm-footer-cta-left">
-      ${icon(shutdownDone ? 'check' : 'moon', 15)}
-      <span>${shutdownDone ? 'Shutdown Logged · Review & AI Sync' : 'Nightly 5-Min Shutdown & AI Sync'}</span>
-    </span>
-    ${icon('arrow-right', 14)}
-  </button>`;
+  const shutdownPillHtml = `<div class="v4-shutdown-wrap">
+    <button type="button" class="v4-shutdown-pill" data-action="open-shutdown">
+      <span class="v4-shutdown-icon">${icon(shutdownDone ? 'check' : 'moon', 15)}</span>
+      <span>${shutdownDone ? 'Shutdown Logged' : 'Speed Nightly Shutdown'}</span>
+    </button>
+  </div>`;
 
-  return `<div class="calm-stack">
+  return `<div class="v4-today-stack">
     ${reminderStripHtml}
     ${heroHtml}
     ${modeBannerHtml}
-    ${captureBarHtml}
-    ${upNextSectionHtml}
-    ${questsSectionHtml}
-    ${shutdownFooterHtml}
+    ${carouselSectionHtml}
+    ${fullTimelineDrawerHtml}
+    ${pausedDrawerHtml}
+    ${shutdownPillHtml}
   </div>`;
 }
 
@@ -676,12 +813,16 @@ export function renderStickyShutdownCTA() {
 }
 
 /* --------------------------------------------------------------------------
- * TAB 2: FOCUS (Opal Atmospheric Focus Sanctuary + Collapsed Drawers)
+ * TAB 2: FOCUS (Opal Sanctuary + Solar Halo + Custom Quest Picker + Objectives)
  * -------------------------------------------------------------------------- */
 
 export function renderFocusView({ state, refDate, focus, ui = {} }) {
   const log = ensureDayLog(state, refDate);
-  const openQuests = (log.quests || []).filter((q) => !q.completed && !q.pausedByMode && !q.pausedByWellbeing);
+  const openQuests = sortQuestsByPriority(
+    (log.quests || []).filter((q) => !q.completed && !q.pausedByMode && !q.pausedByWellbeing)
+  );
+  const activeQuest = (log.quests || []).find((q) => q.id === focus.questId) || openQuests[0] || null;
+
   const totalSec = focus.mode === 'flow' ? Math.max(1, focus.elapsedSec) : Math.max(1, focus.plannedMin * 60);
   const displaySec = focus.mode === 'flow' ? focus.elapsedSec : focus.remainingSec;
   const pct =
@@ -689,75 +830,149 @@ export function renderFocusView({ state, refDate, focus, ui = {} }) {
       ? Math.min(100, Math.round((focus.elapsedSec / (60 * 60)) * 100))
       : clamp(Math.round(((totalSec - focus.remainingSec) / totalSec) * 100), 0, 100);
 
-  const modeTitle =
-    focus.mode === 'pomodoro_25'
-      ? 'POMODORO · 25 / 5'
-      : focus.mode === 'pomodoro_50'
-        ? 'DEEP WORK · 50 / 10'
-        : 'NON-LINEAR FLOW · STOPWATCH';
-  const statusLabel = focus.running ? 'IN SESSION' : focus.elapsedSec > 0 ? 'PAUSED' : 'STANDBY';
+  const eyebrowLabel = focus.running
+    ? 'DEEP SANCTUARY · ACTIVE'
+    : focus.elapsedSec > 0
+      ? 'DEEP SANCTUARY · PAUSED'
+      : focus.mode === 'flow'
+        ? 'NON-LINEAR FLOW · STANDBY'
+        : 'DEEP SANCTUARY · STANDBY';
 
   const shortcutStartUrl = buildShortcutUrl('QuestOS-Focus-Start', String(focus.plannedMin || 25));
   const shortcutEndUrl = buildShortcutUrl('QuestOS-Focus-End');
   const recentSessions = (state.focusSessions || []).slice(0, 8);
 
-  return `<div class="calm-stack">
-    <section class="focus-sanctuary calm-focus-sanctuary" aria-label="Opal atmospheric focus sanctuary">
-      <div class="segmented-control segmented-control--auto" role="group" aria-label="Focus mode">
-        <button type="button" class="seg-btn${focus.mode === 'pomodoro_25' ? ' is-active' : ''}" data-action="focus-mode" data-focus-mode="pomodoro_25" aria-pressed="${focus.mode === 'pomodoro_25' ? 'true' : 'false'}">25 / 5</button>
-        <button type="button" class="seg-btn${focus.mode === 'pomodoro_50' ? ' is-active' : ''}" data-action="focus-mode" data-focus-mode="pomodoro_50" aria-pressed="${focus.mode === 'pomodoro_50' ? 'true' : 'false'}">50 / 10</button>
-        <button type="button" class="seg-btn${focus.mode === 'flow' ? ' is-active' : ''}" data-action="focus-mode" data-focus-mode="flow" aria-pressed="${focus.mode === 'flow' ? 'true' : 'false'}">Flow</button>
+  const selectedQuestObj = (log.quests || []).find((q) => q.id === focus.questId) || null;
+  const pickerPriority = selectedQuestObj ? normalizePriority(selectedQuestObj) : 'p1';
+  const pickerTone = priorityToneClass(pickerPriority);
+  const pickerTitle = selectedQuestObj ? selectedQuestObj.title : focus.questTitle || 'Free Deep Work Block';
+  const pickerIconName = selectedQuestObj ? pillarIconName(selectedQuestObj.pillar) : 'target';
+  const pickerOpen = Boolean(ui.openFocusPicker);
+
+  const objectives = activeQuest?.objectives || [];
+  const objDone = objectives.filter((o) => o.done).length;
+  const totalUrges = state.focusStats?.totalIntercepts || 0;
+  const urgeCount = focus.interceptsThisSession || 0;
+
+  return `<div class="v4-focus-stack">
+    <!-- Breathing golden solar orb behind countdown -->
+    <div class="v4-solar-orb" aria-hidden="true"></div>
+
+    <div class="v4-focus-mode-wrap">
+      <div class="v4-pill-tablist" role="tablist" aria-label="Focus timer modes">
+        <button type="button" role="tab" class="v4-deck-tab tabular${focus.mode === 'pomodoro_25' ? ' is-active' : ''}" data-action="focus-mode" data-focus-mode="pomodoro_25" aria-selected="${focus.mode === 'pomodoro_25' ? 'true' : 'false'}">25/5</button>
+        <button type="button" role="tab" class="v4-deck-tab tabular${focus.mode === 'pomodoro_50' ? ' is-active' : ''}" data-action="focus-mode" data-focus-mode="pomodoro_50" aria-selected="${focus.mode === 'pomodoro_50' ? 'true' : 'false'}">50/10</button>
+        <button type="button" role="tab" class="v4-deck-tab${focus.mode === 'flow' ? ' is-active' : ''}" data-action="focus-mode" data-focus-mode="flow" aria-selected="${focus.mode === 'flow' ? 'true' : 'false'}">Flow</button>
+      </div>
+    </div>
+
+    <section class="v4-focus-hero" aria-label="Focus timer">
+      <span class="v4-eyebrow-amber" id="focus-eyebrow">${eyebrowLabel}</span>
+      <div class="v4-focus-clock tabular" id="focus-clock" aria-live="off">${formatClockSeconds(displaySec)}</div>
+      <div class="v4-focus-substatus" id="focus-substatus">${esc(focus.questTitle || 'Single-threaded focus. Leave noise outside.')}</div>
+
+      <div class="v4-focus-hairline" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Focus session progress">
+        <div class="v4-focus-hairline-fill" id="focus-linear-fill" style="width: ${pct}%"></div>
       </div>
 
-      <span class="focus-eyebrow" id="focus-eyebrow">${modeTitle} · ${statusLabel}</span>
-      <div class="focus-clock" id="focus-clock" aria-live="off">${formatClockSeconds(displaySec)}</div>
-      <div class="focus-substatus" id="focus-substatus">${esc(focus.questTitle || 'Single-threaded focus. Leave notifications outside the room.')}</div>
-
-      <div class="focus-linear-bar" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Focus session progress">
-        <div class="focus-linear-fill" id="focus-linear-fill" style="width: ${pct}%"></div>
-      </div>
-
-      <div class="focus-intention-row">
-        <select class="field-select" id="focus-quest-select" aria-label="Select focus quest or intention">
-          <option value="">Free Deep Work Block</option>
-          ${openQuests
-            .map(
-              (q) =>
-                `<option value="${esc(q.id)}"${focus.questId === q.id ? ' selected' : ''}>${esc(q.title)} (${formatDuration(q.durationMin)})</option>`
-            )
-            .join('')}
-        </select>
-      </div>
-
-      <div class="focus-controls">
-        <button type="button" class="btn-bezel" data-action="focus-toggle">
-          <span class="btn-bezel-inner">
-            ${icon(focus.running ? 'pause' : 'play', 15)}
-            <span>${focus.running ? 'Pause' : focus.elapsedSec > 0 ? 'Resume' : 'Start Focus'}</span>
-          </span>
-        </button>
-        <button type="button" class="btn-secondary" data-action="focus-reset">
-          ${icon('rotate', 14)}
-          <span>Reset</span>
-        </button>
-        <button type="button" class="btn-primary" data-action="focus-complete">
-          ${icon('check', 14)}
-          <span>Complete</span>
-        </button>
-      </div>
-
-      <div class="calm-intercept-strip">
-        <span class="calm-intercept-copy">Urge resisted · <strong class="tabular">${focus.interceptsThisSession}</strong> <span class="muted">(${state.focusStats?.totalIntercepts || 0} total)</span></span>
-        <button type="button" class="btn-ghost btn-sm" data-action="focus-intercept">${icon('shield-check', 13)} +1</button>
+      <div class="v4-focus-controls">
+        <div class="v4-bezel-primary v4-bezel-inline">
+          <button type="button" class="v4-primary-pill-btn v4-focus-start-btn" data-action="focus-toggle">
+            ${icon(focus.running ? 'pause' : 'play', 14)}
+            <span>${focus.running ? 'Pause' : focus.elapsedSec > 0 ? 'Resume' : 'Start'}</span>
+          </button>
+        </div>
+        <button type="button" class="v4-glass-pill-btn" data-action="focus-reset">Reset</button>
+        <button type="button" class="v4-glass-pill-btn is-ivory" data-action="focus-complete">Complete</button>
       </div>
     </section>
 
+    <!-- Custom Frosted-Glass In-App Quest Picker (ZERO native <select>) -->
+    <section class="v4-focus-quest-section" aria-label="Active quest and objectives">
+      <div class="v4-picker-wrap">
+        <button type="button" class="v4-picker-trigger" id="focus-picker-trigger" data-action="toggle-focus-picker" aria-haspopup="listbox" aria-expanded="${pickerOpen ? 'true' : 'false'}">
+          <span class="v4-picker-left">
+            <span class="v4-picker-icon ${pickerTone}">${icon(pickerIconName, 17)}</span>
+            <span class="v4-picker-copy">
+              <span class="v4-picker-title-row">
+                ${selectedQuestObj ? `<span class="v4-priority-micro ${pickerTone}">${pickerPriority.toUpperCase()}</span>` : ''}
+                <span class="v4-picker-title">${esc(pickerTitle)}</span>
+              </span>
+              <span class="v4-picker-sub">Tap to switch active quest</span>
+            </span>
+          </span>
+          <span class="calm-chevron-inline${pickerOpen ? ' is-open' : ''}">${icon('chevron-down', 15)}</span>
+        </button>
+
+        ${
+          pickerOpen
+            ? `<ul class="v4-picker-menu" role="listbox" aria-label="Choose active quest">
+                <li role="option" class="v4-picker-option${!focus.questId ? ' is-selected' : ''}" aria-selected="${!focus.questId ? 'true' : 'false'}" data-action="pick-focus-quest" data-quest-id="">
+                  <span class="v4-picker-opt-left">${icon('target', 14)} <span>Free Deep Work Block</span></span>
+                  <span class="v4-priority-micro is-ivory">FLOW</span>
+                </li>
+                ${openQuests
+                  .map((q) => {
+                    const p = normalizePriority(q);
+                    const tone = priorityToneClass(p);
+                    const isSel = focus.questId === q.id;
+                    return `<li role="option" class="v4-picker-option${isSel ? ' is-selected' : ''}" aria-selected="${isSel ? 'true' : 'false'}" data-action="pick-focus-quest" data-quest-id="${esc(q.id)}">
+                      <span class="v4-picker-opt-left">${icon(pillarIconName(q.pillar), 14)} <span class="v4-picker-opt-title">${esc(q.title)}</span></span>
+                      <span class="v4-priority-micro ${tone}">${p.toUpperCase()}</span>
+                    </li>`;
+                  })
+                  .join('')}
+              </ul>`
+            : ''
+        }
+      </div>
+
+      <!-- Interactive Objectives Checklist -->
+      <div class="v4-glass-card v4-focus-obj-card">
+        <div class="v4-card-mini-head">
+          <span class="v4-eyebrow-muted">OBJECTIVES</span>
+          <span class="v4-eyebrow-amber tabular">${objDone} / ${objectives.length} done</span>
+        </div>
+
+        <div class="v4-obj-list">
+          ${
+            objectives.length
+              ? objectives
+                  .map(
+                    (o) => `<button type="button" class="v4-obj-row${o.done ? ' is-done' : ''}" data-action="toggle-objective" data-quest-id="${esc(activeQuest.id)}" data-objective-id="${esc(o.id)}">
+                      <span class="v4-obj-box${o.done ? ' is-done' : ''}">${o.done ? icon('check', 11) : ''}</span>
+                      <span class="v4-obj-text">${esc(o.title)}</span>
+                    </button>`
+                  )
+                  .join('')
+              : `<p class="v4-muted-line">${activeQuest ? 'Add a quick objective to anchor this block.' : 'Select a quest above to load its objectives.'}</p>`
+          }
+        </div>
+
+        ${
+          activeQuest
+            ? `<form id="focus-add-objective-form" class="v4-inline-add-form" data-quest-id="${esc(activeQuest.id)}">
+                <input type="text" id="focus-obj-input" class="v4-inline-input" placeholder="+ Add objective..." autocomplete="off" />
+                <button type="submit" class="v4-inline-add-btn" aria-label="Add objective">${icon('plus', 14)}</button>
+              </form>`
+            : ''
+        }
+      </div>
+    </section>
+
+    <div class="v4-urge-wrap">
+      <button type="button" class="v4-urge-pill tabular" data-action="focus-intercept">
+        ${icon('shield-check', 13)}
+        <span>URGES RESISTED · ${String(urgeCount).padStart(2, '0')} (${totalUrges} total) · +1</span>
+      </button>
+    </div>
+
     <div class="calm-drawer-stack">
-      <div class="calm-drawer-card">
+      <div class="calm-drawer-card v4-glass-card-flush">
         <button type="button" class="calm-drawer-head" data-action="toggle-drawer" data-drawer="focusIos" aria-expanded="${ui.openFocusIos ? 'true' : 'false'}">
-          <span>iOS Focus & Opal App Block</span>
+          <span>iOS Focus Shortcuts</span>
           <span class="calm-drawer-meta">
-            <span>SHORTCUTS</span>
+            <span>OPAL</span>
             <span class="calm-chevron-inline${ui.openFocusIos ? ' is-open' : ''}">${icon('chevron-down', 13)}</span>
           </span>
         </button>
@@ -779,7 +994,7 @@ export function renderFocusView({ state, refDate, focus, ui = {} }) {
         }
       </div>
 
-      <div class="calm-drawer-card">
+      <div class="calm-drawer-card v4-glass-card-flush">
         <button type="button" class="calm-drawer-head" data-action="toggle-drawer" data-drawer="focusHistory" aria-expanded="${ui.openFocusHistory ? 'true' : 'false'}">
           <span>Recent Sessions</span>
           <span class="calm-drawer-meta">
@@ -816,348 +1031,553 @@ export function renderFocusView({ state, refDate, focus, ui = {} }) {
 }
 
 /* --------------------------------------------------------------------------
- * TAB 3: JOURNAL (Single Clean Bear Blank Page + Collapsed Drawers)
+ * TAB 3: MINDSET (4-World Realm Switcher + Gita Constellation + Reading + Antigravity + Reflections Drawer)
  * -------------------------------------------------------------------------- */
 
-export function renderJournalView({ state, refDate, ui, dailyPrompt }) {
+export function renderMindsetView({ state, refDate, ui, dailyPrompt }) {
+  const { world } = getActiveWorldMeta(state, refDate, 'seeded_clearing');
+  const activeGitaId = ui.activeGitaId || GITA_WISDOM_BUBBLES[0].id;
+  const activeGita = GITA_WISDOM_BUBBLES.find((b) => b.id === activeGitaId) || GITA_WISDOM_BUBBLES[0];
+
+  const reading = state.readingSession || {
+    title: 'Meditations · Marcus Aurelius',
+    minutesToday: 25,
+    pageCurrent: 64,
+    pageTotal: 192,
+    articles: [],
+  };
+
+  // Preserved Bear Journal + Archive + Affinity + Image Inbox inside bottom collapsed drawer
   const draft = ui.journalDraft || {};
   const selectedLenses = new Set(draft.philosophyLenses || ['stoicism']);
   const lensStats = getPhilosophyLensStats(state);
   const entries = state.journalEntries || [];
   const media = state.inboxMedia || [];
-
   const syncedEntries = entries.filter((e) => e.syncedToGDocsAt);
   const lastSyncShort = syncedEntries.length
     ? `Synced ${formatShortDate(syncedEntries[0].syncedToGDocsAt.slice(0, 10))}`
     : 'Sync Doc';
 
-  return `<div class="calm-stack">
-    <section class="bear-page" aria-label="Bear blank journal page">
-      <div class="bear-page-top">
-        <span class="eyebrow">${esc(draft.date || refDate)}${draft.id ? ' · EDITING' : ''}</span>
-        <div class="calm-inline-actions">
-          <button type="button" class="calm-link-btn" data-action="toggle-drawer" data-drawer="journalPrompt" aria-expanded="${ui.openJournalPrompt ? 'true' : 'false'}">
-            Prompt ${ui.openJournalPrompt ? '▴' : '▾'}
-          </button>
-          ${draft.id ? `<span class="calm-dot-sep" aria-hidden="true">·</span><button type="button" class="calm-link-btn" data-action="journal-new">New</button>` : ''}
+  return `<div class="v4-mindset-stack">
+    <header class="v4-page-header">
+      <div>
+        <h1 class="v4-page-title">Mindset</h1>
+        <p class="v4-eyebrow-amber">GITA WISDOM CONSTELLATION</p>
+      </div>
+      <div class="v4-header-orb-icon">${icon('shield', 18)}</div>
+    </header>
+
+    <!-- 4-World Living Sanctuary Realm Switcher -->
+    <div class="v4-realm-bar" role="tablist" aria-label="Sanctuary realms">
+      ${SANCTUARY_WORLDS.map((w) => {
+        const active = w.id === world.id;
+        return `<button type="button" role="tab" class="v4-realm-tab${active ? ' is-active' : ''}" data-action="set-sanctuary-world" data-world-id="${esc(w.id)}" aria-selected="${active ? 'true' : 'false'}" title="${esc(w.subtitle)}">${esc(w.shortName)}</button>`;
+      }).join('')}
+    </div>
+
+    <!-- Bhagavad Gita Wisdom Constellation -->
+    <section class="v4-gita-section" aria-label="Bhagavad Gita Wisdom Constellation">
+      <div class="v4-bubble-field">
+        ${GITA_WISDOM_BUBBLES.map((b, idx) => {
+          const active = b.id === activeGita.id;
+          const floatCls = idx % 2 === 0 ? 'orb-a' : 'orb-b';
+          return `<button type="button" class="v4-wisdom-bubble ${floatCls}${active ? ' is-active' : ''}" data-action="select-gita" data-gita-id="${esc(b.id)}" aria-pressed="${active ? 'true' : 'false'}">
+            <span>${esc(b.label)}</span>
+            <span class="v4-bubble-ref tabular">${esc(b.ref)}</span>
+          </button>`;
+        }).join('')}
+      </div>
+
+      <article class="v4-glass-card v4-gita-card">
+        <div class="v4-card-mini-head">
+          <span class="v4-eyebrow-amber">GITA ${esc(activeGita.ref)} · ${esc(activeGita.label.toUpperCase())}</span>
+          <span class="v4-eyebrow-muted">VERSE ESSENCE</span>
+        </div>
+        <p class="v4-gita-quote">“${esc(activeGita.highlight)}”</p>
+        <p class="v4-gita-understanding">${esc(activeGita.understanding)}</p>
+        <div class="v4-gita-action-box">
+          <span class="v4-eyebrow-ivory">STRENGTH ACTION</span>
+          <p class="v4-gita-action-text">${esc(activeGita.strengthAction)}</p>
+        </div>
+      </article>
+    </section>
+
+    <!-- Compact Translucent Reading Session Card -->
+    <section class="v4-glass-card v4-reading-card" aria-label="Reading session">
+      <div class="v4-reading-top">
+        <div class="v4-reading-left">
+          <span class="v4-reading-icon">${icon('book', 16)}</span>
+          <div class="v4-reading-copy">
+            <p class="v4-reading-title">${esc(reading.title || 'Current Reading')}</p>
+            <p class="v4-reading-stats tabular">${Number(reading.minutesToday) || 0}m today · Page ${Number(reading.pageCurrent) || 0} / ${Number(reading.pageTotal) || 192}</p>
+          </div>
+        </div>
+        <div class="v4-reading-btns">
+          <button type="button" class="v4-micro-pill tabular" data-action="reading-add-min">+15m</button>
+          <button type="button" class="v4-micro-pill tabular" data-action="reading-add-page">+10p</button>
         </div>
       </div>
 
+      <button type="button" class="v4-whisper-inline" data-action="toggle-drawer" data-drawer="mindsetReading" aria-expanded="${ui.openMindsetReading ? 'true' : 'false'}">
+        <span>Edit Title &amp; Antigravity Articles (${(reading.articles || []).length})</span>
+        <span class="calm-chevron-inline${ui.openMindsetReading ? ' is-open' : ''}">${icon('chevron-down', 11)}</span>
+      </button>
+
       ${
-        ui.openJournalPrompt
-          ? `<div class="bear-prompt-drawer">
-              <p class="prompt-quote">"${esc(dailyPrompt.quote)}"</p>
-              <p class="calm-helper-copy">${esc(dailyPrompt.question)}</p>
-              <div class="prompt-meta-row">
-                <span class="prompt-author">${esc(dailyPrompt.author)}</span>
-                <button type="button" class="calm-link-btn" data-action="cycle-prompt">${icon('refresh', 12)} Next</button>
+        ui.openMindsetReading
+          ? `<div class="v4-reading-drawer">
+              <form id="reading-edit-form" class="v4-reading-edit-form">
+                <input type="text" id="reading-title-input" class="field-input" value="${esc(reading.title || '')}" placeholder="Book or essay title" />
+                <div class="field-row">
+                  <input type="number" id="reading-page-total" class="field-input" value="${Number(reading.pageTotal) || 192}" min="1" max="5000" placeholder="Total pages" />
+                  <button type="submit" class="btn-secondary btn-sm">Update</button>
+                </div>
+              </form>
+              <div class="v4-article-list">
+                ${(reading.articles || []).map((a) => `<div class="v4-article-item">${icon('doc', 12)} <span>${esc(a)}</span></div>`).join('')}
+              </div>
+              <form id="reading-article-form" class="v4-inline-add-form">
+                <input type="text" id="reading-article-input" class="v4-inline-input" placeholder="+ Add Antigravity article..." autocomplete="off" />
+                <button type="submit" class="v4-inline-add-btn" aria-label="Add article">${icon('plus', 14)}</button>
+              </form>
+            </div>`
+          : ''
+      }
+    </section>
+
+    <!-- Prominent Cosmos Double-Bezel Start Antigravity Session CTA -->
+    <div class="v4-bezel-primary">
+      <button type="button" class="v4-primary-pill-btn" data-action="start-antigravity-session">
+        ${icon('zap', 15)}
+        <span>Start Antigravity Session</span>
+      </button>
+    </div>
+
+    <!-- Quiet Collapsed Past Reflections & GDocs Sync Drawer (preserves 100% of Journal/Media features) -->
+    <div class="calm-drawer-card v4-glass-card-flush">
+      <button type="button" class="calm-drawer-head" data-action="toggle-drawer" data-drawer="mindsetReflections" aria-expanded="${ui.openMindsetReflections ? 'true' : 'false'}">
+        <span>Past Reflections &amp; GDocs Sync</span>
+        <span class="calm-drawer-meta">
+          <span class="tabular">${entries.length} entries</span>
+          <span class="calm-chevron-inline${ui.openMindsetReflections ? ' is-open' : ''}">${icon('chevron-down', 13)}</span>
+        </span>
+      </button>
+      ${
+        ui.openMindsetReflections
+          ? `<div class="calm-drawer-body">
+              <section class="bear-page v4-nested-bear" aria-label="Bear reflection journal">
+                <div class="bear-page-top">
+                  <span class="eyebrow">${esc(draft.date || refDate)}${draft.id ? ' · EDITING' : ''}</span>
+                  <div class="calm-inline-actions">
+                    <button type="button" class="calm-link-btn" data-action="toggle-drawer" data-drawer="journalPrompt" aria-expanded="${ui.openJournalPrompt ? 'true' : 'false'}">
+                      Prompt ${ui.openJournalPrompt ? '▴' : '▾'}
+                    </button>
+                    ${draft.id ? `<span class="calm-dot-sep" aria-hidden="true">·</span><button type="button" class="calm-link-btn" data-action="journal-new">New</button>` : ''}
+                  </div>
+                </div>
+
+                ${
+                  ui.openJournalPrompt
+                    ? `<div class="bear-prompt-drawer">
+                        <p class="prompt-quote">"${esc(dailyPrompt.quote)}"</p>
+                        <p class="calm-helper-copy">${esc(dailyPrompt.question)}</p>
+                        <div class="prompt-meta-row">
+                          <span class="prompt-author">${esc(dailyPrompt.author)}</span>
+                          <button type="button" class="calm-link-btn" data-action="cycle-prompt">${icon('refresh', 12)} Next</button>
+                        </div>
+                      </div>`
+                    : ''
+                }
+
+                <form id="journal-form" class="bear-form">
+                  <input type="text" id="journal-title" class="bear-title-input" value="${esc(draft.title || '')}" placeholder="Untitled reflection..." aria-label="Journal entry title" />
+                  <textarea id="journal-body" class="bear-prose" rows="6" placeholder="Write freely. What happened, what mattered, what clarity emerged?" aria-label="Journal entry body">${esc(draft.body || '')}</textarea>
+
+                  ${
+                    ui.openJournalStructure
+                      ? `<div class="bear-structure-drawer">
+                          <div class="journal-section">
+                            <span class="eyebrow">1–2 MINOR CHANGES</span>
+                            <div class="minor-changes-group">
+                              <div class="minor-change-row">
+                                <span class="minor-change-num">01</span>
+                                <input type="text" id="journal-change-1" class="field-input" value="${esc(draft.changeOne || '')}" placeholder="Tiny structural habit tweak #1..." />
+                              </div>
+                              <div class="minor-change-row">
+                                <span class="minor-change-num">02</span>
+                                <input type="text" id="journal-change-2" class="field-input" value="${esc(draft.changeTwo || '')}" placeholder="Tiny structural habit tweak #2 (optional)..." />
+                              </div>
+                            </div>
+                          </div>
+                          <div class="journal-section">
+                            <label class="eyebrow" for="journal-bothered">DICHOTOMY OF CONTROL</label>
+                            <input type="text" id="journal-bothered" class="field-input" value="${esc(draft.whatBotheredMe || '')}" placeholder="What bothered me (optional)..." />
+                            <div class="dichotomy-grid" style="margin-top:6px;">
+                              <div class="dichotomy-col is-control">
+                                <span class="eyebrow">IN MY CONTROL</span>
+                                <textarea id="journal-in-control" class="field-textarea" rows="2" placeholder="My choices, boundaries...">${esc(draft.inMyControl || '')}</textarea>
+                              </div>
+                              <div class="dichotomy-col is-outside">
+                                <span class="eyebrow">OUTSIDE MY CONTROL</span>
+                                <textarea id="journal-outside-control" class="field-textarea" rows="2" placeholder="Others' urgency, delays...">${esc(draft.outsideMyControl || '')}</textarea>
+                              </div>
+                            </div>
+                          </div>
+                          <div class="journal-section">
+                            <span class="eyebrow">PHILOSOPHY &amp; DHARMA LENSES</span>
+                            <div class="lens-picker" role="group" aria-label="Philosophy lenses">
+                              ${PHILOSOPHY_LENSES.map(
+                                (lens) => `<button type="button" class="lens-chip${selectedLenses.has(lens.id) ? ' is-active' : ''}" data-action="toggle-journal-lens" data-lens-id="${esc(lens.id)}">${esc(lens.shortName)}</button>`
+                              ).join('')}
+                            </div>
+                          </div>
+                        </div>`
+                      : ''
+                  }
+
+                  <div class="bear-page-bar">
+                    <div class="calm-inline-actions">
+                      <button type="button" class="calm-link-btn" data-action="toggle-drawer" data-drawer="journalStructure" aria-expanded="${ui.openJournalStructure ? 'true' : 'false'}">
+                        ${ui.openJournalStructure ? 'Hide structure ▴' : '+ Structure ▾'}
+                      </button>
+                      <span class="calm-dot-sep" aria-hidden="true">·</span>
+                      <button type="button" class="calm-link-btn" data-action="sync-gdocs">${esc(ui.gdocsSyncNote ? 'Synced' : lastSyncShort)}</button>
+                    </div>
+                    <div class="calm-inline-actions">
+                      ${draft.id ? `<button type="button" class="btn-danger btn-sm" data-action="journal-delete" data-entry-id="${esc(draft.id)}">Delete</button>` : ''}
+                      <button type="submit" class="btn-primary btn-sm">${draft.id ? 'Update' : 'Save'}</button>
+                    </div>
+                  </div>
+                  ${ui.gdocsSyncNote ? `<div class="mono-label" style="margin-top:6px;">${esc(ui.gdocsSyncNote)}</div>` : ''}
+                </form>
+              </section>
+
+              <div class="calm-drawer-stack">
+                <div class="calm-drawer-card v4-nested-drawer">
+                  <button type="button" class="calm-drawer-head" data-action="toggle-drawer" data-drawer="journalArchive" aria-expanded="${ui.openJournalArchive ? 'true' : 'false'}">
+                    <span>Entries</span>
+                    <span class="calm-drawer-meta">
+                      <span class="tabular">${entries.length}</span>
+                      <span class="calm-chevron-inline${ui.openJournalArchive ? ' is-open' : ''}">${icon('chevron-down', 13)}</span>
+                    </span>
+                  </button>
+                  ${
+                    ui.openJournalArchive
+                      ? `<div class="calm-drawer-body">
+                          <div class="journal-archive-list">
+                            ${
+                              entries.length
+                                ? entries
+                                    .map(
+                                      (entry) => `<article class="journal-entry-card" data-action="journal-load" data-entry-id="${esc(entry.id)}" tabindex="0" role="button">
+                                        <div class="journal-entry-head">
+                                          <span class="journal-entry-title">${esc(entry.title || 'Untitled Entry')}</span>
+                                          <span class="mono-label">${esc(entry.date)}</span>
+                                        </div>
+                                        <p class="journal-entry-snippet">${esc(entry.body || '')}</p>
+                                        <div class="lens-picker" style="margin-top:4px;">
+                                          ${(entry.philosophyLenses || [])
+                                            .map((id) => `<span class="badge badge--neutral">${esc(PHILOSOPHY_LENS_MAP[id]?.shortName || id)}</span>`)
+                                            .join('')}
+                                        </div>
+                                      </article>`
+                                    )
+                                    .join('')
+                                : `<div class="calm-empty-line">Your saved reflections will appear here.</div>`
+                            }
+                          </div>
+                        </div>`
+                      : ''
+                  }
+                </div>
+
+                <div class="calm-drawer-card v4-nested-drawer">
+                  <button type="button" class="calm-drawer-head" data-action="toggle-drawer" data-drawer="journalAffinity" aria-expanded="${ui.openJournalAffinity ? 'true' : 'false'}">
+                    <span>Philosophy Lens Affinity</span>
+                    <span class="calm-drawer-meta">
+                      <span>${esc(lensStats.topLens ? lensStats.topLens.shortName : 'Exploring')}</span>
+                      <span class="calm-chevron-inline${ui.openJournalAffinity ? ' is-open' : ''}">${icon('chevron-down', 13)}</span>
+                    </span>
+                  </button>
+                  ${
+                    ui.openJournalAffinity
+                      ? `<div class="calm-drawer-body">
+                          <div class="affinity-list">
+                            ${lensStats.breakdown
+                              .map(
+                                (row) => `<div class="affinity-row">
+                                  <div class="affinity-row-head">
+                                    <span style="font-weight:500;">${esc(row.name)}</span>
+                                    <span class="mono-label tabular">${row.count} · ${row.sharePct}%</span>
+                                  </div>
+                                  ${renderLinearMeter(row.sharePct, { pillar: 'philosophy', size: 'thin', label: row.name })}
+                                </div>`
+                              )
+                              .join('')}
+                          </div>
+                        </div>`
+                      : ''
+                  }
+                </div>
+
+                <div class="calm-drawer-card v4-nested-drawer">
+                  <button type="button" class="calm-drawer-head" data-action="toggle-drawer" data-drawer="journalMedia" aria-expanded="${ui.openJournalMedia ? 'true' : 'false'}">
+                    <span>Agentic Image Inbox</span>
+                    <span class="calm-drawer-meta">
+                      <span class="tabular">${media.length}</span>
+                      <span class="calm-chevron-inline${ui.openJournalMedia ? ' is-open' : ''}">${icon('chevron-down', 13)}</span>
+                    </span>
+                  </button>
+                  ${
+                    ui.openJournalMedia
+                      ? `<div class="calm-drawer-body">
+                          <div style="display:flex;justify-content:flex-end;">
+                            <button type="button" class="btn-secondary btn-sm" data-action="open-camera-capture">${icon('camera', 13)} Snap Photo</button>
+                          </div>
+                          ${
+                            media.length
+                              ? `<div class="media-inbox-grid">
+                                  ${media
+                                    .map((item) => {
+                                      const src = item.url || item.dataUrl || (item.filename ? `/media/${encodeURIComponent(item.filename)}` : '');
+                                      return `<article class="media-card">
+                                        ${src ? `<img class="media-thumb" src="${esc(src)}" alt="${esc(item.caption || item.filename)}" loading="lazy" />` : ''}
+                                        <div class="media-card-body">
+                                          <div class="media-caption">${esc(item.caption || item.filename || 'Captured photo')}</div>
+                                          <div class="media-meta">
+                                            <span>${esc(item.date || refDate)} · ${esc(item.status || 'pending').toUpperCase()}</span>
+                                            ${
+                                              item.status !== 'resolved'
+                                                ? `<button type="button" class="btn-ghost btn-sm" data-action="resolve-media" data-media-id="${esc(item.id)}">Resolve</button>`
+                                                : `<span>DISCUSSED</span>`
+                                            }
+                                          </div>
+                                        </div>
+                                      </article>`;
+                                    })
+                                    .join('')}
+                                </div>`
+                              : `<div class="calm-empty-line">Snap a timetable notice or whiteboard to drop it into your agent inbox.</div>`
+                          }
+                        </div>`
+                      : ''
+                  }
+                </div>
               </div>
             </div>`
           : ''
       }
-
-      <form id="journal-form" class="bear-form">
-        <input type="text" id="journal-title" class="bear-title-input" value="${esc(draft.title || '')}" placeholder="Untitled reflection..." aria-label="Journal entry title" />
-        <textarea id="journal-body" class="bear-prose" rows="9" placeholder="Write freely. What happened, what mattered, what clarity emerged?" aria-label="Journal entry body">${esc(draft.body || '')}</textarea>
-
-        ${
-          ui.openJournalStructure
-            ? `<div class="bear-structure-drawer">
-                <div class="journal-section">
-                  <span class="eyebrow">1–2 MINOR CHANGES</span>
-                  <div class="minor-changes-group">
-                    <div class="minor-change-row">
-                      <span class="minor-change-num">01</span>
-                      <input type="text" id="journal-change-1" class="field-input" value="${esc(draft.changeOne || '')}" placeholder="Tiny structural habit tweak #1..." />
-                    </div>
-                    <div class="minor-change-row">
-                      <span class="minor-change-num">02</span>
-                      <input type="text" id="journal-change-2" class="field-input" value="${esc(draft.changeTwo || '')}" placeholder="Tiny structural habit tweak #2 (optional)..." />
-                    </div>
-                  </div>
-                </div>
-
-                <div class="journal-section">
-                  <label class="eyebrow" for="journal-bothered">DICHOTOMY OF CONTROL</label>
-                  <input type="text" id="journal-bothered" class="field-input" value="${esc(draft.whatBotheredMe || '')}" placeholder="What bothered me (optional)..." />
-                  <div class="dichotomy-grid" style="margin-top:6px;">
-                    <div class="dichotomy-col is-control">
-                      <span class="eyebrow">IN MY CONTROL</span>
-                      <textarea id="journal-in-control" class="field-textarea" rows="2" placeholder="My choices, boundaries...">${esc(draft.inMyControl || '')}</textarea>
-                    </div>
-                    <div class="dichotomy-col is-outside">
-                      <span class="eyebrow">OUTSIDE MY CONTROL</span>
-                      <textarea id="journal-outside-control" class="field-textarea" rows="2" placeholder="Others' urgency, delays...">${esc(draft.outsideMyControl || '')}</textarea>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="journal-section">
-                  <span class="eyebrow">PHILOSOPHY & DHARMA LENSES</span>
-                  <div class="lens-picker" role="group" aria-label="Philosophy lenses">
-                    ${PHILOSOPHY_LENSES.map(
-                      (lens) => `<button type="button" class="lens-chip${selectedLenses.has(lens.id) ? ' is-active' : ''}" data-action="toggle-journal-lens" data-lens-id="${esc(lens.id)}">${esc(lens.shortName)}</button>`
-                    ).join('')}
-                  </div>
-                </div>
-              </div>`
-            : ''
-        }
-
-        <div class="bear-page-bar">
-          <div class="calm-inline-actions">
-            <button type="button" class="calm-link-btn" data-action="toggle-drawer" data-drawer="journalStructure" aria-expanded="${ui.openJournalStructure ? 'true' : 'false'}">
-              ${ui.openJournalStructure ? 'Hide structure ▴' : '+ Structure ▾'}
-            </button>
-            <span class="calm-dot-sep" aria-hidden="true">·</span>
-            <button type="button" class="calm-link-btn" data-action="sync-gdocs">${esc(ui.gdocsSyncNote ? 'Synced' : lastSyncShort)}</button>
-          </div>
-          <div class="calm-inline-actions">
-            ${draft.id ? `<button type="button" class="btn-danger btn-sm" data-action="journal-delete" data-entry-id="${esc(draft.id)}">Delete</button>` : ''}
-            <button type="submit" class="btn-primary btn-sm">${draft.id ? 'Update' : 'Save'}</button>
-          </div>
-        </div>
-        ${ui.gdocsSyncNote ? `<div class="mono-label" style="margin-top:6px;">${esc(ui.gdocsSyncNote)}</div>` : ''}
-      </form>
-    </section>
-
-    <div class="calm-drawer-stack">
-      <div class="calm-drawer-card">
-        <button type="button" class="calm-drawer-head" data-action="toggle-drawer" data-drawer="journalArchive" aria-expanded="${ui.openJournalArchive ? 'true' : 'false'}">
-          <span>Entries</span>
-          <span class="calm-drawer-meta">
-            <span class="tabular">${entries.length}</span>
-            <span class="calm-chevron-inline${ui.openJournalArchive ? ' is-open' : ''}">${icon('chevron-down', 13)}</span>
-          </span>
-        </button>
-        ${
-          ui.openJournalArchive
-            ? `<div class="calm-drawer-body">
-                <div class="journal-archive-list">
-                  ${
-                    entries.length
-                      ? entries
-                          .map(
-                            (entry) => `<article class="journal-entry-card" data-action="journal-load" data-entry-id="${esc(entry.id)}" tabindex="0" role="button">
-                              <div class="journal-entry-head">
-                                <span class="journal-entry-title">${esc(entry.title || 'Untitled Entry')}</span>
-                                <span class="mono-label">${esc(entry.date)}</span>
-                              </div>
-                              <p class="journal-entry-snippet">${esc(entry.body || '')}</p>
-                              <div class="lens-picker" style="margin-top:4px;">
-                                ${(entry.philosophyLenses || [])
-                                  .map((id) => `<span class="badge badge--neutral">${esc(PHILOSOPHY_LENS_MAP[id]?.shortName || id)}</span>`)
-                                  .join('')}
-                                ${entry.minorChanges?.length ? `<span class="badge badge--neutral">${entry.minorChanges.length} MINOR CHANGES</span>` : ''}
-                              </div>
-                            </article>`
-                          )
-                          .join('')
-                      : `<div class="calm-empty-line">Your saved reflections will appear here.</div>`
-                  }
-                </div>
-              </div>`
-            : ''
-        }
-      </div>
-
-      <div class="calm-drawer-card">
-        <button type="button" class="calm-drawer-head" data-action="toggle-drawer" data-drawer="journalAffinity" aria-expanded="${ui.openJournalAffinity ? 'true' : 'false'}">
-          <span>Philosophy Lens Affinity</span>
-          <span class="calm-drawer-meta">
-            <span>${esc(lensStats.topLens ? lensStats.topLens.shortName : 'Exploring')}</span>
-            <span class="calm-chevron-inline${ui.openJournalAffinity ? ' is-open' : ''}">${icon('chevron-down', 13)}</span>
-          </span>
-        </button>
-        ${
-          ui.openJournalAffinity
-            ? `<div class="calm-drawer-body">
-                <div class="affinity-list">
-                  ${lensStats.breakdown
-                    .map(
-                      (row) => `<div class="affinity-row">
-                        <div class="affinity-row-head">
-                          <span style="font-weight:500;">${esc(row.name)}</span>
-                          <span class="mono-label tabular">${row.count} · ${row.sharePct}%</span>
-                        </div>
-                        ${renderLinearMeter(row.sharePct, { pillar: 'philosophy', size: 'thin', label: row.name })}
-                        <span style="font-size:0.72rem;color:var(--muted);">${esc(row.thinkers)}</span>
-                      </div>`
-                    )
-                    .join('')}
-                </div>
-              </div>`
-            : ''
-        }
-      </div>
-
-      <div class="calm-drawer-card">
-        <button type="button" class="calm-drawer-head" data-action="toggle-drawer" data-drawer="journalMedia" aria-expanded="${ui.openJournalMedia ? 'true' : 'false'}">
-          <span>Agentic Image Inbox</span>
-          <span class="calm-drawer-meta">
-            <span class="tabular">${media.length}</span>
-            <span class="calm-chevron-inline${ui.openJournalMedia ? ' is-open' : ''}">${icon('chevron-down', 13)}</span>
-          </span>
-        </button>
-        ${
-          ui.openJournalMedia
-            ? `<div class="calm-drawer-body">
-                <div style="display:flex;justify-content:flex-end;">
-                  <button type="button" class="btn-secondary btn-sm" data-action="open-camera-capture">${icon('camera', 13)} Snap Photo</button>
-                </div>
-                ${
-                  media.length
-                    ? `<div class="media-inbox-grid">
-                        ${media
-                          .map((item) => {
-                            const src = item.url || item.dataUrl || (item.filename ? `/media/${encodeURIComponent(item.filename)}` : '');
-                            return `<article class="media-card">
-                              ${src ? `<img class="media-thumb" src="${esc(src)}" alt="${esc(item.caption || item.filename)}" loading="lazy" />` : ''}
-                              <div class="media-card-body">
-                                <div class="media-caption">${esc(item.caption || item.filename || 'Captured photo')}</div>
-                                <div class="media-meta">
-                                  <span>${esc(item.date || refDate)} · ${esc(item.status || 'pending').toUpperCase()}</span>
-                                  ${
-                                    item.status !== 'resolved'
-                                      ? `<button type="button" class="btn-ghost btn-sm" data-action="resolve-media" data-media-id="${esc(item.id)}">Resolve</button>`
-                                      : `<span>DISCUSSED</span>`
-                                  }
-                                </div>
-                              </div>
-                            </article>`;
-                          })
-                          .join('')}
-                      </div>`
-                    : `<div class="calm-empty-line">Snap a timetable notice or whiteboard to drop it into your agent inbox.</div>`
-                }
-              </div>`
-            : ''
-        }
-      </div>
     </div>
   </div>`;
 }
 
+export const renderJournalView = renderMindsetView;
+
 /* --------------------------------------------------------------------------
- * TAB 4: ARCS (Vestaboard Sunsets + OLED Heatmap + 4 Collapsed Drawers)
+ * TAB 4: ARCS (Apple Watch Concentric Rings + HOURS DEVOTED + Objectives + View World)
  * -------------------------------------------------------------------------- */
 
+function renderConcentricRingsSvg(rings) {
+  const byId = Object.fromEntries((rings || []).map((r) => [r.id, r]));
+  const rDsa = byId.dsa || { pct: 0 };
+  const rCmt = byId.commitments || { pct: 0 };
+  const rGym = byId.vitality || { pct: 0 };
+
+  const spec = [
+    { r: 58, pct: clamp(rDsa.pct, 0, 100), cls: 'ring-dsa' },
+    { r: 43, pct: clamp(rCmt.pct, 0, 100), cls: 'ring-cmt' },
+    { r: 28, pct: clamp(rGym.pct, 0, 100), cls: 'ring-gym' },
+  ];
+
+  const circles = spec
+    .map((s) => {
+      const circ = 2 * Math.PI * s.r;
+      const offset = circ * (1 - s.pct / 100);
+      return `<circle class="v4-ring-track ${s.cls}" cx="72" cy="72" r="${s.r}" fill="none" stroke-width="11" />
+      <circle class="v4-ring-arc ${s.cls}" cx="72" cy="72" r="${s.r}" fill="none" stroke-width="11" stroke-linecap="round" stroke-dasharray="${circ.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}" />`;
+    })
+    .join('');
+
+  return `<svg class="v4-rings-svg" viewBox="0 0 144 144" role="img" aria-label="Concentric priority activity rings">${circles}</svg>`;
+}
+
 export function renderArcsView({ state, refDate, ui }) {
+  const ringData = computePriorityRings(state, refDate);
   const sunsets = computeSunsetCountdowns(state, refDate);
+  const vacation = getVacationFreeBlocks(state, refDate);
   const heatmap = computeHeatmapData(state, refDate, 90);
   const momentum = computeMomentumScore(state, refDate, 14);
   const balance = computePillarBalance(state, refDate);
   const reviewPeriod = ui.reviewPeriod === 'daily' ? 'daily' : 'weekly';
   const review = computeArcReview(state, refDate, reviewPeriod);
-  const activeArc = (state.monthlyArcs || []).find((a) => a.status === 'active') || state.monthlyArcs?.[0];
   const milestones = state.weeklyMilestones || [];
   const openDrawers = ui.openArcsDrawers || {};
+  const revealed = Boolean(ui.arcsWorldRevealed);
 
-  // Mini 6-segment horizontal color bar preview for collapsed 6-Pillar drawer
-  const totalPillarXP = Math.max(1, (balance.scores || []).reduce((acc, p) => acc + (Number(p.xp) || 0), 0));
-  const miniPillarBar = `<span class="calm-pillar-mini-bar" aria-hidden="true">${(balance.scores || [])
-    .map((p) => {
-      const flexGrow = Math.max(4, Math.round(((Number(p.xp) || 0) / totalPillarXP) * 100));
-      return `<span class="calm-pillar-mini-seg" data-pillar="${esc(p.id)}" style="flex:${flexGrow}"></span>`;
-    })
-    .join('')}</span>`;
+  const rings = ringData.rings || [];
+  const bars = ringData.weeklyBars || [];
+  const maxBarHours = Math.max(8, Math.ceil(Math.max(0, ...bars.map((b) => Number(b.total) || 0)) / 4) * 4);
+  const midTick = Math.round(maxBarHours / 2);
 
-  return `<div class="calm-stack">
-    <section class="vestaboard" aria-label="Vestaboard mechanical sunset departure board">
-      <div class="vestaboard-head">
-        <span class="eyebrow">HARD SUNSETS</span>
-        <span class="mono-label">${esc(activeArc ? activeArc.title : 'SEM 4 ARC')}</span>
-      </div>
-      <div class="flap-list">
-        ${sunsets.map(renderVestaboardRow).join('')}
-      </div>
-    </section>
+  // Pick single-line primary sunset
+  const primarySunset = vacation.isVacation
+    ? { title: 'CLASSES RESUME', dateLabel: formatFlapDate(vacation.vacationUntil), daysLeft: vacation.daysUntilClasses }
+    : sunsets[0]
+      ? { title: String(sunsets[0].title || 'SUNSET').toUpperCase().slice(0, 14), dateLabel: formatFlapDate(sunsets[0].date), daysLeft: sunsets[0].daysLeft }
+      : { title: 'NEXT ARC', dateLabel: 'JAN 04', daysLeft: 11 };
 
-    <section class="calm-infographic-card" aria-label="90-day resilient momentum heatmap">
-      <div class="calm-momentum-top">
-        <div class="calm-momentum-score-wrap">
-          <span class="calm-momentum-num">${momentum.score}</span>
-          <span class="eyebrow">MOMENTUM</span>
-        </div>
-        <div class="calm-momentum-meta">
-          <span class="eyebrow">${esc(momentum.trend.toUpperCase())}</span>
-          <span class="mono-label tabular">${momentum.activeDays14d}/14 ACTIVE · ${heatmap.activeDays}/90D</span>
-        </div>
-      </div>
-      <div class="calm-hairline calm-hairline--full">
-        <span class="calm-hairline-fill is-green" style="width:${clamp(momentum.score, 0, 100)}%"></span>
-      </div>
-      <div class="oled-heatmap" style="margin-top:12px;">
-        <div class="heatmap-scroll">
-          <div class="heatmap-grid" role="img" aria-label="90-day consistency heatmap">
-            ${(heatmap.cells || [])
-              .map(
-                (c) =>
-                  `<span class="heatmap-cell" data-level="${clamp(Number(c.intensity) || 0, 0, 4)}" title="${esc(c.label)}: ${c.completedCount}/${c.totalCount} quests${c.hasJournal ? ' · journal' : ''}"></span>`
-              )
-              .join('')}
-          </div>
-        </div>
-        <div class="heatmap-legend">
-          <span>${esc(heatmap.startDate)} — ${esc(heatmap.endDate)}</span>
-          <div class="heatmap-legend-scale">
-            <span>LESS</span>
-            <span class="heatmap-cell" data-level="0"></span>
-            <span class="heatmap-cell" data-level="1"></span>
-            <span class="heatmap-cell" data-level="2"></span>
-            <span class="heatmap-cell" data-level="3"></span>
-            <span class="heatmap-cell" data-level="4"></span>
-            <span>MORE</span>
-          </div>
-        </div>
-      </div>
-    </section>
+  const weekNum = (() => {
+    const d = new Date(`${refDate}T00:00:00`);
+    const start = new Date(d.getFullYear(), 0, 1);
+    return Math.max(1, Math.ceil(((d - start) / 86400000 + start.getDay() + 1) / 7));
+  })();
 
-    <div class="calm-drawer-stack">
-      <div class="calm-drawer-card">
-        <button type="button" class="calm-drawer-head" data-action="toggle-drawer" data-drawer="arcs:pillars" aria-expanded="${openDrawers.pillars ? 'true' : 'false'}">
-          <span>6-Pillar Balance</span>
-          <span class="calm-drawer-meta">
-            ${miniPillarBar}
-            <span class="tabular">LV.${state.profile?.level || 1}</span>
-            <span class="calm-chevron-inline${openDrawers.pillars ? ' is-open' : ''}">${icon('chevron-down', 13)}</span>
-          </span>
+  return `<div class="v4-arcs-stack${revealed ? ' is-world-revealed' : ''}">
+    <header class="v4-page-header ui-fade">
+      <div>
+        <div class="v4-arcs-title-row">
+          <h1 class="v4-page-title">Arcs</h1>
+          <span class="v4-hero-serif">Growth</span>
+        </div>
+        <p class="v4-eyebrow-muted tabular">WEEKLY TRAJECTORY · WK ${weekNum}</p>
+      </div>
+      <div class="v4-arcs-head-right">
+        <button type="button" class="v4-view-world-pill" data-action="toggle-view-world" aria-pressed="${revealed ? 'true' : 'false'}">
+          ${icon(revealed ? 'eye-off' : 'eye', 13)}
+          <span>View World</span>
         </button>
-        ${
-          openDrawers.pillars
-            ? `<div class="calm-drawer-body">
-                <div class="pillar-matrix">
-                  ${(balance.scores || [])
-                    .map(
-                      (p) => `<div class="pillar-row" data-pillar="${esc(p.id)}">
-                        <div class="pillar-row-head">
-                          <span class="pillar-row-name">
-                            <span class="pillar-swatch"></span>
-                            <span>${esc(p.name)}</span>
-                          </span>
-                          <span class="mono-label tabular">LV.${p.level} · ${p.pct}% · ${p.xp} XP</span>
-                        </div>
-                        ${renderLinearMeter(p.pct, { pillar: p.id, size: 'thin', label: p.name })}
-                      </div>`
-                    )
-                    .join('')}
+        <span class="v4-meta-pill tabular">${ringData.totalHours}h TOTAL</span>
+      </div>
+    </header>
+
+    <div class="v4-arcs-body ui-fade">
+      <!-- Apple Watch Concentric Activity Rings -->
+      <section class="v4-glass-card v4-rings-card" aria-label="Priority activity rings">
+        ${renderConcentricRingsSvg(rings)}
+        <div class="v4-rings-legend">
+          ${rings
+            .map((r) => {
+              const cls = r.id === 'dsa' ? 'is-dsa' : r.id === 'commitments' ? 'is-cmt' : 'is-gym';
+              return `<div class="v4-ring-legend-row ${cls}">
+                <span class="v4-ring-legend-icon">${icon(pillarIconName(r.pillar), 15)}</span>
+                <div class="v4-ring-legend-copy">
+                  <p class="v4-ring-legend-val tabular">${r.pct}% · ${r.hoursDone}h</p>
+                  <p class="v4-ring-legend-lbl">${esc(r.label)}</p>
                 </div>
-              </div>`
-            : ''
-        }
-      </div>
+              </div>`;
+            })
+            .join('')}
+        </div>
+      </section>
 
-      <div class="calm-drawer-card">
-        <button type="button" class="calm-drawer-head" data-action="toggle-drawer" data-drawer="arcs:milestones" aria-expanded="${openDrawers.milestones ? 'true' : 'false'}">
-          <span>Weekly Milestones</span>
+      <!-- Clearly Labeled HOURS DEVOTED Stacked Bar Graph -->
+      <section class="v4-glass-card v4-bars-card" aria-label="Hours devoted graph">
+        <div class="v4-card-mini-head">
+          <span class="v4-eyebrow-ink">HOURS DEVOTED</span>
+          <div class="v4-bar-legend">
+            <span class="v4-bar-legend-item"><span class="v4-legend-dot is-dsa"></span>DSA</span>
+            <span class="v4-bar-legend-item"><span class="v4-legend-dot is-cmt"></span>CMT</span>
+            <span class="v4-bar-legend-item"><span class="v4-legend-dot is-gym"></span>GYM</span>
+          </div>
+        </div>
+
+        <div class="v4-chart-shell">
+          <div class="v4-y-axis tabular">
+            <span>${maxBarHours}h</span>
+            <span>${midTick}h</span>
+            <span>0h</span>
+          </div>
+          <div class="v4-chart-area">
+            <div class="v4-gridlines" aria-hidden="true">
+              <span class="v4-gridline is-dashed"></span>
+              <span class="v4-gridline is-dashed"></span>
+              <span class="v4-gridline is-solid"></span>
+            </div>
+            <div class="v4-bar-cols">
+              ${bars
+                .map((b) => {
+                  const dsaH = Math.round(((Number(b.dsa) || 0) / maxBarHours) * 100);
+                  const cmtH = Math.round(((Number(b.commitments) || 0) / maxBarHours) * 100);
+                  const gymH = Math.round(((Number(b.vitality) || 0) / maxBarHours) * 100);
+                  return `<div class="v4-bar-col${b.isToday ? ' is-today' : ''}">
+                    <div class="v4-bar-stack" title="${esc(b.dayLabel)}: ${b.total}h (DSA ${b.dsa}h · CMT ${b.commitments}h · GYM ${b.vitality}h)">
+                      ${gymH > 0 ? `<span class="v4-bar-seg is-gym" style="height:${gymH}%"></span>` : ''}
+                      ${cmtH > 0 ? `<span class="v4-bar-seg is-cmt" style="height:${cmtH}%"></span>` : ''}
+                      ${dsaH > 0 ? `<span class="v4-bar-seg is-dsa" style="height:${dsaH}%"></span>` : ''}
+                      ${b.total <= 0 ? `<span class="v4-bar-seg is-zero"></span>` : ''}
+                    </div>
+                    <span class="v4-bar-day">${esc(String(b.dayLabel || '').toUpperCase())}</span>
+                  </div>`;
+                })
+                .join('')}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3 Priority Objective Cards with + Add Objective -->
+      <section class="v4-priority-obj-stack" aria-label="Active objectives by priority">
+        ${rings
+          .map((r) => {
+            const cls = r.id === 'dsa' ? 'is-dsa' : r.id === 'commitments' ? 'is-cmt' : 'is-gym';
+            return `<div class="v4-glass-card v4-priority-obj-card ${cls}">
+              <div class="v4-priority-obj-copy">
+                <span class="v4-priority-obj-eyebrow">${esc(r.label.toUpperCase())}</span>
+                <p class="v4-priority-obj-text">${esc(r.topObjective || 'No active objective yet')}</p>
+              </div>
+              <button type="button" class="v4-add-obj-pill ${cls}" data-action="open-add-pillar-objective" data-pillar="${esc(r.pillar)}">+ Add Objective</button>
+            </div>`;
+          })
+          .join('')}
+      </section>
+
+      <!-- Compact Single-Line Vestaboard SUNSETS Strip -->
+      <section class="v4-glass-card v4-sunset-strip" aria-label="Hard Sunsets countdown">
+        <span class="v4-eyebrow-muted">SUNSETS</span>
+        <div class="v4-sunset-flaps">
+          <span class="v4-flap-chip">${esc(primarySunset.title)}</span>
+          <span class="v4-flap-chip is-amber tabular">${esc(primarySunset.dateLabel)}</span>
+          <span class="v4-flap-chip is-crimson tabular">${Math.max(0, Number(primarySunset.daysLeft) || 0)}D</span>
+        </div>
+      </section>
+
+      <!-- Quiet Collapsed Drawer: Milestones, Guardrails, Heatmap & .ics Import -->
+      <div class="calm-drawer-card v4-glass-card-flush">
+        <button type="button" class="calm-drawer-head" data-action="toggle-drawer" data-drawer="arcs:more" aria-expanded="${openDrawers.more ? 'true' : 'false'}">
+          <span>Milestones, Guardrails &amp; .ics Import</span>
           <span class="calm-drawer-meta">
-            <span class="tabular">${milestones.length} active</span>
-            <span class="calm-chevron-inline${openDrawers.milestones ? ' is-open' : ''}">${icon('chevron-down', 13)}</span>
+            <span class="tabular">M${momentum.score}</span>
+            <span class="calm-chevron-inline${openDrawers.more ? ' is-open' : ''}">${icon('chevron-down', 13)}</span>
           </span>
         </button>
         ${
-          openDrawers.milestones
+          openDrawers.more
             ? `<div class="calm-drawer-body">
+                <section class="vestaboard" aria-label="All sunsets">
+                  <div class="vestaboard-head">
+                    <span class="eyebrow">HARD SUNSETS</span>
+                    <span class="mono-label">${sunsets.length} ACTIVE</span>
+                  </div>
+                  <div class="flap-list">${sunsets.map(renderVestaboardRow).join('')}</div>
+                </section>
+
+                <div class="oled-heatmap">
+                  <div class="calm-momentum-top" style="margin-bottom:8px;">
+                    <span class="eyebrow">90-DAY MOMENTUM · ${momentum.score}</span>
+                    <span class="mono-label tabular">${heatmap.activeDays}/90D</span>
+                  </div>
+                  <div class="heatmap-scroll">
+                    <div class="heatmap-grid" role="img" aria-label="90-day consistency heatmap">
+                      ${(heatmap.cells || [])
+                        .map(
+                          (c) =>
+                            `<span class="heatmap-cell" data-level="${clamp(Number(c.intensity) || 0, 0, 4)}" title="${esc(c.label)}: ${c.completedCount}/${c.totalCount} quests"></span>`
+                        )
+                        .join('')}
+                    </div>
+                  </div>
+                </div>
+
                 <div class="boarding-pass-grid">
                   ${milestones
                     .map((m) => {
@@ -1183,27 +1603,19 @@ export function renderArcsView({ state, refDate, ui }) {
                     })
                     .join('')}
                 </div>
-              </div>`
-            : ''
-        }
-      </div>
 
-      <div class="calm-drawer-card">
-        <button type="button" class="calm-drawer-head" data-action="toggle-drawer" data-drawer="arcs:audit" aria-expanded="${openDrawers.audit ? 'true' : 'false'}">
-          <span>Arc Audit & Guardrails</span>
-          <span class="calm-drawer-meta">
-            <span class="${review.scopeCreepAlert ? 'calm-text-amber' : 'calm-text-green'}">${review.scopeCreepAlert ? 'ALERT' : 'INTACT'}</span>
-            <span class="calm-chevron-inline${openDrawers.audit ? ' is-open' : ''}">${icon('chevron-down', 13)}</span>
-          </span>
-        </button>
-        ${
-          openDrawers.audit
-            ? `<div class="calm-drawer-body">
-                <div style="display:flex;justify-content:flex-end;">
-                  <div class="segmented-control segmented-control--auto segmented-control--compact" role="group" aria-label="Review period">
-                    <button type="button" class="seg-btn${reviewPeriod === 'weekly' ? ' is-active' : ''}" data-action="set-review-period" data-period="weekly" aria-pressed="${reviewPeriod === 'weekly' ? 'true' : 'false'}">Weekly</button>
-                    <button type="button" class="seg-btn${reviewPeriod === 'daily' ? ' is-active' : ''}" data-action="set-review-period" data-period="daily" aria-pressed="${reviewPeriod === 'daily' ? 'true' : 'false'}">Daily</button>
-                  </div>
+                <div class="pillar-matrix">
+                  ${(balance.scores || [])
+                    .map(
+                      (p) => `<div class="pillar-row" data-pillar="${esc(p.id)}">
+                        <div class="pillar-row-head">
+                          <span class="pillar-row-name"><span class="pillar-swatch"></span><span>${esc(p.name)}</span></span>
+                          <span class="mono-label tabular">LV.${p.level} · ${p.pct}% · ${p.xp} XP</span>
+                        </div>
+                        ${renderLinearMeter(p.pct, { pillar: p.id, size: 'thin', label: p.name })}
+                      </div>`
+                    )
+                    .join('')}
                 </div>
 
                 <div class="guardrail-banner ${review.scopeCreepAlert ? 'is-warn' : 'is-clear'}">
@@ -1216,21 +1628,6 @@ export function renderArcsView({ state, refDate, ui }) {
                   </div>
                 </div>
 
-                <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;">
-                  <div class="focus-log-item" style="flex-direction:column;align-items:flex-start;">
-                    <span class="eyebrow">DONE</span>
-                    <span class="tabular" style="font-family:var(--font-display);font-size:1.05rem;">${review.completionPct}%</span>
-                  </div>
-                  <div class="focus-log-item" style="flex-direction:column;align-items:flex-start;">
-                    <span class="eyebrow">FOCUS</span>
-                    <span class="tabular" style="font-family:var(--font-display);font-size:1.05rem;">${review.focusMinutesWindow}m</span>
-                  </div>
-                  <div class="focus-log-item" style="flex-direction:column;align-items:flex-start;">
-                    <span class="eyebrow">OVERLOAD</span>
-                    <span class="tabular" style="font-family:var(--font-display);font-size:1.05rem;">${review.overloadDays}d</span>
-                  </div>
-                </div>
-
                 <div class="col-stack" style="gap:6px;">
                   ${GUARDRAIL_PORTFOLIO.map(
                     (g) => `<div style="font-size:var(--text-xs);color:var(--ink-secondary);border-left:2px solid ${esc(g.color)};padding-left:10px;">
@@ -1238,22 +1635,7 @@ export function renderArcsView({ state, refDate, ui }) {
                     </div>`
                   ).join('')}
                 </div>
-              </div>`
-            : ''
-        }
-      </div>
 
-      <div class="calm-drawer-card">
-        <button type="button" class="calm-drawer-head" data-action="toggle-drawer" data-drawer="arcs:ics" aria-expanded="${openDrawers.ics ? 'true' : 'false'}">
-          <span>Import .ics Timetable</span>
-          <span class="calm-drawer-meta">
-            <span>.ICS</span>
-            <span class="calm-chevron-inline${openDrawers.ics ? ' is-open' : ''}">${icon('chevron-down', 13)}</span>
-          </span>
-        </button>
-        ${
-          openDrawers.ics
-            ? `<div class="calm-drawer-body">
                 <div class="ics-dropzone" id="ics-dropzone" data-action="trigger-ics-pick" tabindex="0" role="button">
                   ${icon('upload', 20)}
                   <div style="font-weight:500;color:var(--ink);">Drop a .ics syllabus or IITD timetable file here</div>
@@ -1268,7 +1650,7 @@ export function renderArcsView({ state, refDate, ui }) {
 }
 
 /* --------------------------------------------------------------------------
- * TAB 5: SYSTEM (Quiet 4-Row Menu Accordion)
+ * TAB 5: SYSTEM (Quiet 4-Row Translucent Accordion Menu)
  * -------------------------------------------------------------------------- */
 
 export function renderSystemView({ state, refDate, ui, bridge, cloud }) {
@@ -1280,6 +1662,7 @@ export function renderSystemView({ state, refDate, ui, bridge, cloud }) {
   const shiftLabel = shiftMin === 0 ? '0h' : `${shiftMin > 0 ? '+' : ''}${Math.round((shiftMin / 60) * 10) / 10}h`;
   const events = (state.calendarEvents || []).slice().sort((a, b) => a.date.localeCompare(b.date));
   const contextMd = compileAntigravityContextMarkdown(state, refDate);
+  const vacation = getVacationFreeBlocks(state, refDate);
   const openSec = ui.systemSection || null;
 
   const cloudCfg = cloud?.config || {};
@@ -1295,14 +1678,14 @@ export function renderSystemView({ state, refDate, ui, bridge, cloud }) {
           : 'is-local';
   const statusText =
     cloudStatus === 'synced'
-      ? 'SYNCED'
+      ? 'Synced'
       : cloudStatus === 'syncing'
-        ? 'SYNCING'
+        ? 'Syncing'
         : cloudStatus === 'offline'
-          ? 'OFFLINE'
+          ? 'Offline'
           : cloudStatus === 'error'
-            ? 'ERROR'
-            : 'LOCAL';
+            ? 'Error'
+            : 'Local Only';
 
   let qrCardHtml = '';
   if (ui.showPairQR && cloudConfigured) {
@@ -1330,28 +1713,34 @@ export function renderSystemView({ state, refDate, ui, bridge, cloud }) {
   const soundMuted = Boolean(state.profile?.soundMuted);
   const currentTheme = state.profile?.theme === 'light' ? 'Light' : 'Dark';
 
-  return `<div class="calm-stack">
-    <header class="calm-page-head">
-      <span class="eyebrow">SYSTEM</span>
-      <p class="calm-page-sub">QuestOS v3 · Calm Unlock</p>
+  return `<div class="v4-system-stack">
+    <header class="v4-page-header">
+      <div>
+        <div class="v4-arcs-title-row">
+          <h1 class="v4-page-title">System</h1>
+          <span class="v4-hero-serif">Quiet</span>
+        </div>
+        <p class="v4-eyebrow-amber">ALL SYSTEMS NOMINAL</p>
+      </div>
+      <span class="v4-eyebrow-muted tabular">v4.0</span>
     </header>
 
-    <div class="calm-menu" role="list">
+    <div class="v4-system-menu" role="list">
       <!-- Row 1: Cloud Sync & Pairing -->
-      <section class="calm-menu-item${openSec === 'sync' ? ' is-open' : ''}" id="cloud-sync-section" role="listitem">
-        <button type="button" class="calm-menu-row" data-action="toggle-system-section" data-section="sync" aria-expanded="${openSec === 'sync' ? 'true' : 'false'}">
-          <span class="calm-menu-copy">
-            <span class="calm-menu-title">Cloud Sync & Pairing</span>
-            <span class="calm-menu-sub">Private GitHub repo · Mac, iPad, iPhone</span>
+      <section class="v4-system-card${openSec === 'sync' ? ' is-open' : ''}" id="cloud-sync-section" role="listitem">
+        <button type="button" class="v4-system-row" data-action="toggle-system-section" data-section="sync" aria-expanded="${openSec === 'sync' ? 'true' : 'false'}">
+          <span class="v4-system-row-left">
+            <span class="v4-system-icon is-amber">${icon('cloud', 18)}</span>
+            <span class="v4-system-copy">
+              <span class="v4-system-title">Cloud Sync &amp; Pairing</span>
+              <span class="v4-system-sub"><span class="sync-status-dot ${dotCls}"></span><span>${statusText}</span></span>
+            </span>
           </span>
-          <span class="calm-drawer-meta">
-            <span class="calm-status-inline"><span class="sync-status-dot ${dotCls}"></span><span>${statusText}</span></span>
-            <span class="calm-chevron-inline${openSec === 'sync' ? ' is-open' : ''}">${icon('chevron-down', 14)}</span>
-          </span>
+          <span class="calm-chevron-inline${openSec === 'sync' ? ' is-open' : ''}">${icon('chevron-right', 15)}</span>
         </button>
         ${
           openSec === 'sync'
-            ? `<div class="calm-menu-body">
+            ? `<div class="v4-system-body">
                 <div class="sync-form-grid">
                   <div class="field-group">
                     <label class="eyebrow" for="cloud-repo-input">PRIVATE DATA REPO</label>
@@ -1371,7 +1760,7 @@ export function renderSystemView({ state, refDate, ui, bridge, cloud }) {
                   </div>
                 </div>
                 <p class="calm-helper-copy">
-                  Repo-scoped Fine-Grained Token (Contents: Read & Write on <code>quest-os-data</code>):
+                  Repo-scoped Fine-Grained Token (Contents: Read &amp; Write on <code>quest-os-data</code>):
                   <a class="pat-help-link" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Create token</a>.
                   Stored locally in <code>quest_os_sync_cfg_v1</code> only.
                 </p>
@@ -1381,7 +1770,7 @@ export function renderSystemView({ state, refDate, ui, bridge, cloud }) {
                     : ''
                 }
                 <div class="sync-actions-row">
-                  <button type="button" class="btn-primary btn-sm" data-action="cloud-save-sync">${icon('cloud', 14)} Save & Sync</button>
+                  <button type="button" class="btn-primary btn-sm" data-action="cloud-save-sync">${icon('cloud', 14)} Save &amp; Sync</button>
                   <button type="button" class="btn-secondary btn-sm" data-action="cloud-toggle-qr">${icon('smartphone', 14)} ${ui.showPairQR ? 'Hide QR' : 'Pair QR'}</button>
                   ${cloudConfigured ? `<button type="button" class="btn-danger btn-sm" data-action="cloud-disconnect">Disconnect</button>` : ''}
                 </div>
@@ -1391,20 +1780,21 @@ export function renderSystemView({ state, refDate, ui, bridge, cloud }) {
         }
       </section>
 
-      <!-- Row 2: Timetable & Events -->
-      <section class="calm-menu-item${openSec === 'timetable' ? ' is-open' : ''}" role="listitem">
-        <button type="button" class="calm-menu-row" data-action="toggle-system-section" data-section="timetable" aria-expanded="${openSec === 'timetable' ? 'true' : 'false'}">
-          <span class="calm-menu-copy">
-            <span class="calm-menu-title">Timetable & Events</span>
-            <span class="calm-menu-sub">Week ${parity} · Shift ${shiftLabel} · ${events.length} anchored</span>
+      <!-- Row 2: Schedule & Free Blocks -->
+      <section class="v4-system-card${openSec === 'timetable' ? ' is-open' : ''}" role="listitem">
+        <button type="button" class="v4-system-row" data-action="toggle-system-section" data-section="timetable" aria-expanded="${openSec === 'timetable' ? 'true' : 'false'}">
+          <span class="v4-system-row-left">
+            <span class="v4-system-icon is-ivory">${icon('calendar', 18)}</span>
+            <span class="v4-system-copy">
+              <span class="v4-system-title">Schedule &amp; Free Blocks</span>
+              <span class="v4-system-sub">${vacation.isVacation ? `Vacation · ${formatShortMonthDay(vacation.vacationUntil)}` : `Week ${parity} · Shift ${shiftLabel}`}</span>
+            </span>
           </span>
-          <span class="calm-drawer-meta">
-            <span class="calm-chevron-inline${openSec === 'timetable' ? ' is-open' : ''}">${icon('chevron-down', 14)}</span>
-          </span>
+          <span class="calm-chevron-inline${openSec === 'timetable' ? ' is-open' : ''}">${icon('chevron-right', 15)}</span>
         </button>
         ${
           openSec === 'timetable'
-            ? `<div class="calm-menu-body">
+            ? `<div class="v4-system-body">
                 <div class="timetable-toolbar">
                   <div class="segmented-control segmented-control--auto segmented-control--compact" role="group" aria-label="Week parity">
                     <button type="button" class="seg-btn${parity === 'A' ? ' is-active' : ''}" data-action="set-parity" data-parity="A" aria-pressed="${parity === 'A' ? 'true' : 'false'}">Week A</button>
@@ -1476,20 +1866,20 @@ export function renderSystemView({ state, refDate, ui, bridge, cloud }) {
       </section>
 
       <!-- Row 3: Antigravity & MCP Bridge -->
-      <section class="calm-menu-item${openSec === 'bridge' ? ' is-open' : ''}" role="listitem">
-        <button type="button" class="calm-menu-row" data-action="toggle-system-section" data-section="bridge" aria-expanded="${openSec === 'bridge' ? 'true' : 'false'}">
-          <span class="calm-menu-copy">
-            <span class="calm-menu-title">Antigravity & MCP Bridge</span>
-            <span class="calm-menu-sub">19-tool MCP · Context & Patch sync</span>
+      <section class="v4-system-card${openSec === 'bridge' ? ' is-open' : ''}" role="listitem">
+        <button type="button" class="v4-system-row" data-action="toggle-system-section" data-section="bridge" aria-expanded="${openSec === 'bridge' ? 'true' : 'false'}">
+          <span class="v4-system-row-left">
+            <span class="v4-system-icon is-amber">${icon('zap', 18)}</span>
+            <span class="v4-system-copy">
+              <span class="v4-system-title">Antigravity &amp; MCP Bridge</span>
+              <span class="v4-system-sub"><span class="status-dot ${bridge.online ? 'is-live' : 'is-offline'}"></span><span>${bridge.online ? 'Live' : 'Ready'}</span></span>
+            </span>
           </span>
-          <span class="calm-drawer-meta">
-            <span class="calm-status-inline"><span class="status-dot ${bridge.online ? 'is-live' : 'is-offline'}"></span><span>${bridge.online ? 'LIVE' : 'LOCAL'}</span></span>
-            <span class="calm-chevron-inline${openSec === 'bridge' ? ' is-open' : ''}">${icon('chevron-down', 14)}</span>
-          </span>
+          <span class="calm-chevron-inline${openSec === 'bridge' ? ' is-open' : ''}">${icon('chevron-right', 15)}</span>
         </button>
         ${
           openSec === 'bridge'
-            ? `<div class="calm-menu-body">
+            ? `<div class="v4-system-body">
                 <div class="field-group">
                   <label class="eyebrow" for="bridge-url-input">LOCAL BRIDGE URL</label>
                   <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -1534,19 +1924,20 @@ export function renderSystemView({ state, refDate, ui, bridge, cloud }) {
       </section>
 
       <!-- Row 4: iOS Kit, Preferences & Vault -->
-      <section class="calm-menu-item${openSec === 'kit' ? ' is-open' : ''}" role="listitem">
-        <button type="button" class="calm-menu-row" data-action="toggle-system-section" data-section="kit" aria-expanded="${openSec === 'kit' ? 'true' : 'false'}">
-          <span class="calm-menu-copy">
-            <span class="calm-menu-title">iOS Kit, Preferences & Vault</span>
-            <span class="calm-menu-sub">Shortcuts, Scriptable, Sound, Backup</span>
+      <section class="v4-system-card${openSec === 'kit' ? ' is-open' : ''}" role="listitem">
+        <button type="button" class="v4-system-row" data-action="toggle-system-section" data-section="kit" aria-expanded="${openSec === 'kit' ? 'true' : 'false'}">
+          <span class="v4-system-row-left">
+            <span class="v4-system-icon is-ivory">${icon('smartphone', 18)}</span>
+            <span class="v4-system-copy">
+              <span class="v4-system-title">iOS Kit, Preferences &amp; Vault</span>
+              <span class="v4-system-sub"><span class="v4-sub-dot is-ivory"></span><span>PWA · Connected</span></span>
+            </span>
           </span>
-          <span class="calm-drawer-meta">
-            <span class="calm-chevron-inline${openSec === 'kit' ? ' is-open' : ''}">${icon('chevron-down', 14)}</span>
-          </span>
+          <span class="calm-chevron-inline${openSec === 'kit' ? ' is-open' : ''}">${icon('chevron-right', 15)}</span>
         </button>
         ${
           openSec === 'kit'
-            ? `<div class="calm-menu-body">
+            ? `<div class="v4-system-body">
                 <div class="calm-pref-row">
                   <span>Sound Chimes</span>
                   <button type="button" class="btn-secondary btn-sm" data-action="toggle-sound">
@@ -1596,7 +1987,7 @@ export function renderSystemView({ state, refDate, ui, bridge, cloud }) {
 }
 
 /* --------------------------------------------------------------------------
- * CONTEXT MODE BOTTOM SHEET (Clear Live Impact Preview)
+ * BOTTOM SHEET RENDERERS
  * -------------------------------------------------------------------------- */
 
 export function renderContextModeSheet(state, refDate) {
@@ -1618,7 +2009,7 @@ export function renderContextModeSheet(state, refDate) {
     return `<button type="button" class="mode-option-card${isActive ? ' is-active' : ''}" data-action="select-context-mode" data-mode="${esc(mode.id)}" aria-pressed="${isActive ? 'true' : 'false'}">
       <div class="mode-option-top">
         <span class="mode-option-name">
-          <span class="calm-mode-dot" data-mode="${esc(mode.id)}"></span>
+          <span class="v4-mode-dot" data-mode="${esc(mode.id)}"></span>
           <span>${esc(mode.label)}</span>
         </span>
         ${isActive ? `<span class="badge badge--neutral">ACTIVE</span>` : ''}
@@ -1636,14 +2027,10 @@ export function renderContextModeSheet(state, refDate) {
   };
 }
 
-/* --------------------------------------------------------------------------
- * BOTTOM SHEET RENDERERS (Breaker, Slip, Detour, Shutdown, Forms)
- * -------------------------------------------------------------------------- */
-
 export function renderCircuitBreakerSheet(breakerState) {
   const secLeft = clamp(Number(breakerState.secondsLeft) ?? 60, 0, 60);
   const elapsed = 60 - secLeft;
-  const cyclePos = elapsed % 12; // 4s inhale, 2s hold, 6s exhale
+  const cyclePos = elapsed % 12;
   let cue = 'INHALE · 4S';
   let barPct = 0;
   if (cyclePos < 4) {
@@ -1658,8 +2045,15 @@ export function renderCircuitBreakerSheet(breakerState) {
   }
 
   return {
-    title: '60-SEC STOIC CIRCUIT BREAKER',
+    title: 'SOS · STOIC CIRCUIT BREAKER',
     body: `<div class="breaker-shell">
+      <div class="v4-bezel-primary">
+        <button type="button" class="v4-primary-pill-btn" data-action="start-antigravity-session">
+          ${icon('zap', 14)}
+          <span>Start Antigravity Session</span>
+        </button>
+      </div>
+
       <div class="breath-box">
         <span class="eyebrow">PHYSIOLOGICAL RESET · ${secLeft}S REMAINING</span>
         <div class="breath-cue" id="breaker-cue">${cue}</div>
@@ -1699,7 +2093,56 @@ export function renderCircuitBreakerSheet(breakerState) {
       </div>
     </div>`,
     footer: `<button type="button" class="btn-ghost btn-sm" data-action="close-sheet">Dismiss</button>
-      <button type="button" class="btn-primary btn-sm" data-action="breaker-complete">${icon('check', 14)} Log Reset & Return</button>`,
+      <button type="button" class="btn-primary btn-sm" data-action="breaker-complete">${icon('check', 14)} Log Reset &amp; Return</button>`,
+  };
+}
+
+export function renderFreeBlockSlotSheet({ startTime, endTime, durationMin }, openQuests) {
+  return {
+    title: `SLOT FREE BLOCK · ${startTime}–${endTime}`,
+    body: `<div class="col-stack" style="gap:12px;">
+      <p class="calm-helper-copy">Assign an open quest into this ${formatDuration(durationMin)} window, or anchor a brand-new event.</p>
+      <div class="slip-options">
+        ${
+          openQuests.length
+            ? openQuests
+                .slice(0, 5)
+                .map((q) => {
+                  const p = normalizePriority(q);
+                  return `<button type="button" class="slip-option-btn" data-action="assign-gap-quest" data-quest-id="${esc(q.id)}" data-start="${esc(startTime)}" data-title="${esc(q.title)}" data-close-sheet="true">
+                    <div style="min-width:0;">
+                      <div style="font-weight:500;">${esc(q.title)}</div>
+                      <div class="mono-label">${p.toUpperCase()} · ${formatDuration(q.durationMin)}</div>
+                    </div>
+                    ${icon('arrow-right', 15)}
+                  </button>`;
+                })
+                .join('')
+            : `<div class="calm-empty-line">No open quests to assign right now.</div>`
+        }
+      </div>
+    </div>`,
+    footer: `<button type="button" class="btn-ghost btn-sm" data-action="close-sheet">Cancel</button>
+      <button type="button" class="btn-primary btn-sm" data-action="open-add-event">${icon('calendar', 13)} New Event</button>`,
+  };
+}
+
+export function renderAddPillarObjectiveSheet(pillarId) {
+  const pillar = PILLAR_MAP[pillarId] || PILLAR_MAP.academics;
+  return {
+    title: `ADD OBJECTIVE · ${pillar.shortName.toUpperCase()}`,
+    body: `<form id="add-pillar-objective-form" class="col-stack" style="gap:12px;" data-pillar="${esc(pillar.id)}">
+      <div class="field-group">
+        <label class="eyebrow" for="po-title">CONCRETE OBJECTIVE</label>
+        <input type="text" id="po-title" class="field-input" placeholder="e.g. Finish Trees & Heaps problem set" required />
+      </div>
+      <div class="field-group">
+        <label class="eyebrow" for="po-deadline">TARGET DATE (OPTIONAL)</label>
+        <input type="date" id="po-deadline" class="field-input" />
+      </div>
+    </form>`,
+    footer: `<button type="button" class="btn-ghost btn-sm" data-action="close-sheet">Cancel</button>
+      <button type="submit" form="add-pillar-objective-form" class="btn-primary btn-sm">${icon('plus', 14)} Add Objective</button>`,
   };
 }
 
@@ -1731,7 +2174,7 @@ export function renderSlipSheet(quest) {
         </button>
         <button type="button" class="slip-option-btn" data-action="slip-resolve" data-mode="flex" data-quest-id="${esc(quest.id)}">
           <div>
-            <div style="font-weight:500;">Log Slip & Keep Flexible</div>
+            <div style="font-weight:500;">Log Slip &amp; Keep Flexible</div>
             <div style="font-size:var(--text-xs);color:var(--muted);">Records friction telemetry for Antigravity without guilt.</div>
           </div>
           ${icon('arrow-right', 15)}
@@ -1807,15 +2250,22 @@ export function renderShutdownSheet(state, refDate, promptText) {
   const hasTodayJournal = (state.journalEntries || []).some((e) => e.date === refDate);
 
   return {
-    title: 'NIGHTLY 5-MIN SHUTDOWN & AI SYNC',
+    title: 'SPEED NIGHTLY SHUTDOWN',
     body: `<div class="col-stack" style="gap:14px;">
+      <div class="v4-bezel-primary">
+        <button type="button" class="v4-primary-pill-btn" data-action="start-antigravity-session">
+          ${icon('zap', 14)}
+          <span>Start Antigravity Session</span>
+        </button>
+      </div>
+
       <div class="shutdown-steps">
         <div class="shutdown-item">
           <span>1. Review Today's Quests (${doneCount}/${totalCount} cleared)</span>
           <span class="badge badge--neutral">${doneCount === totalCount && totalCount > 0 ? 'CLEARED' : 'LOGGED'}</span>
         </div>
         <div class="shutdown-item">
-          <span>2. Bear Brain Dump & 1–2 Minor Changes</span>
+          <span>2. Bear Reflection &amp; 1–2 Minor Changes</span>
           <button type="button" class="btn-ghost btn-sm" data-action="shutdown-go-journal">${hasTodayJournal ? 'Edit' : 'Write'}</button>
         </div>
         <div class="shutdown-item">
@@ -1825,8 +2275,8 @@ export function renderShutdownSheet(state, refDate, promptText) {
       </div>
 
       <div class="field-group">
-        <span class="eyebrow">AGENT HANDOFF PROMPT PREVIEW (STRESSTAG STRICTLY EXCLUDED)</span>
-        <pre class="code-block" style="max-height:140px;">${esc(promptText.slice(0, 1400))}${promptText.length > 1400 ? '\n...' : ''}</pre>
+        <span class="eyebrow">AGENT HANDOFF PROMPT PREVIEW</span>
+        <pre class="code-block" style="max-height:130px;">${esc(promptText.slice(0, 1400))}${promptText.length > 1400 ? '\n...' : ''}</pre>
       </div>
 
       <div class="field-group">
@@ -1836,7 +2286,7 @@ export function renderShutdownSheet(state, refDate, promptText) {
     </div>`,
     footer: `<button type="button" class="btn-ghost btn-sm" data-action="close-sheet">Close</button>
       <button type="button" class="btn-secondary btn-sm" data-action="apply-shutdown-patch">Apply Patch</button>
-      <button type="button" class="btn-primary btn-sm" data-action="finish-shutdown">${icon('check', 14)} Complete Shutdown</button>`,
+      <button type="button" class="btn-primary btn-sm" data-action="finish-shutdown">${icon('check', 14)} Complete</button>`,
   };
 }
 
@@ -1856,11 +2306,11 @@ export function renderAddQuestSheet() {
           </select>
         </div>
         <div class="field-group">
-          <label class="eyebrow" for="aq-tier">TIER</label>
-          <select id="aq-tier" class="field-select">
-            <option value="main" selected>Main Quest</option>
-            <option value="vitality">Vitality Floor</option>
-            <option value="side">Side / Curiosity</option>
+          <label class="eyebrow" for="aq-priority">PRIORITY</label>
+          <select id="aq-priority" class="field-select">
+            <option value="p1" selected>P1 · Top Focus</option>
+            <option value="p2">P2 · Commitment</option>
+            <option value="p3">P3 · Vitality</option>
           </select>
         </div>
       </div>

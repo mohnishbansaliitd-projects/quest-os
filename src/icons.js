@@ -1,16 +1,29 @@
 /**
- * QuestOS v2 — Crisp 1.5px Monochrome SVG Icon Set
- * Opal × Are.na × Bear × Vestaboard aesthetic.
- * ZERO emojis. ZERO cheesy neon badges. ZERO circular progress rings.
+ * QuestOS v4 — Crisp 1.5px Monochrome SVG Icon Set ("Living Sanctuary")
+ * Golden-Hour Amber × Oxblood × Liquid Glass aesthetic.
+ * ZERO emojis. ZERO cheesy neon badges.
  */
 
 const PATHS = {
   // 5-Tab Navigation
   today: '<rect x="3.5" y="4.5" width="17" height="16" rx="2"/><path d="M3.5 9.5h17M8.5 2.5v3.5M15.5 2.5v3.5M8 14h8M8 17.2h5"/>',
   focus: '<path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15"/><rect x="10.2" y="10.2" width="3.6" height="3.6" rx="0.6" fill="currentColor" stroke="none"/>',
+  target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3"/>',
+  rings: '<circle cx="12" cy="12" r="8.5" stroke-dasharray="36 12"/><circle cx="12" cy="12" r="4.8" stroke-dasharray="20 8"/>',
+  sliders: '<path d="M4 7.5h16M4 16.5h16"/><circle cx="9" cy="7.5" r="2.2" fill="currentColor" stroke="none"/><circle cx="15" cy="16.5" r="2.2" fill="currentColor" stroke="none"/>',
   journal: '<path d="M5 4.5A2 2 0 0 1 7 2.5h12v17H7a2 2 0 0 0-2 2v-17z"/><path d="M5 19.5A2 2 0 0 1 7 17.5h12M9.5 7.5h6M9.5 11.2h6M9.5 14.5h3.5"/>',
   arcs: '<rect x="3" y="4.5" width="18" height="15" rx="1.8"/><path d="M3 12h18M9 4.5v15M15 4.5v15"/>',
   system: '<path d="M4 7h16M4 12h16M4 17h16"/><rect x="7" y="5" width="3.2" height="4" rx="0.8" fill="currentColor" stroke="none"/><rect x="13.8" y="10" width="3.2" height="4" rx="0.8" fill="currentColor" stroke="none"/><rect x="9" y="15" width="3.2" height="4" rx="0.8" fill="currentColor" stroke="none"/>',
+
+  // v4 Domain & Navigation Icons
+  dumbbell: '<path d="M6.5 6.5v11M17.5 6.5v11M3 9v6M21 9v6M6.5 12h11"/>',
+  graph: '<circle cx="12" cy="5.5" r="2.3"/><circle cx="6" cy="18" r="2.3"/><circle cx="18" cy="18" r="2.3"/><path d="M10.6 7.5L7.2 15.8M13.4 7.5l3.4 8.3M8.4 18h7.2"/>',
+  briefcase: '<rect x="3.5" y="7" width="17" height="12.5" rx="2"/><path d="M8.5 7V5.2A1.7 1.7 0 0 1 10.2 3.5h3.6a1.7 1.7 0 0 1 1.7 1.7V7M3.5 12.5h17"/>',
+  book: '<path d="M2.5 4.5h5.8A3.7 3.7 0 0 1 12 8.2V19a3 3 0 0 0-3-3H2.5V4.5z"/><path d="M21.5 4.5h-5.8A3.7 3.7 0 0 0 12 8.2V19a3 3 0 0 1 3-3h6.5V4.5z"/>',
+  tree: '<path d="M12 21v-7.5M12 13.5L8.5 10.5M12 12l3.5-2.5"/><path d="M12 3.5c-3.8 0-6.5 2.4-6.5 5.4 0 2.3 1.5 4.1 3.7 4.8.9.3 1.9.4 2.8.4s1.9-.1 2.8-.4c2.2-.7 3.7-2.5 3.7-4.8 0-3-2.7-5.4-6.5-5.4z"/>',
+  'chevron-left': '<path d="M14.5 6L8.5 12l6 6"/>',
+  'eye-off': '<path d="M9.9 5.2A9.7 9.7 0 0 1 12 5c6 0 9.5 7 9.5 7a16.8 16.8 0 0 1-3.1 4.1M6.6 6.6C4.1 8.4 2.5 12 2.5 12s3.5 7 9.5 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M3.5 3.5l17 17"/>',
+  zap: '<polygon points="13 2.5 3.5 13.5 11.8 13.5 10.8 21.5 20.5 10.5 12.2 10.5 13 2.5"/>',
 
   // Controls & Actions
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -32,7 +45,7 @@ const PATHS = {
   send: '<path d="M4 12h15M13.5 6.5L19 12l-5.5 5.5"/>',
 
   // Theme & Audio
-  sun: '<rect x="9" y="9" width="6" height="6" rx="1"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/>',
   moon: '<path d="M19.5 14.5A7.5 7.5 0 0 1 9.5 4.5a7.8 7.8 0 1 0 10 10z"/>',
   volume: '<path d="M11 5.5L6.2 9.2H3.5v5.6h2.7L11 18.5V5.5z"/><path d="M15.2 8.8a4.8 4.8 0 0 1 0 6.4M18.2 6a8.5 8.5 0 0 1 0 12"/>',
   'volume-off': '<path d="M11 5.5L6.2 9.2H3.5v5.6h2.7L11 18.5V5.5z"/><path d="M15.8 9.2l4.8 5.6M20.6 9.2l-4.8 5.6"/>',

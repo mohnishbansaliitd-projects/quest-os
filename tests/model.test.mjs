@@ -7,21 +7,27 @@ import { fileURLToPath } from 'node:url';
 import {
   CONTEXT_MODES,
   DEFAULT_REF_DATE,
+  GITA_WISDOM_BUBBLES,
   PHILOSOPHY_LENSES,
   PILLARS,
+  SANCTUARY_WORLDS,
   SCHEMA_VERSION,
   SHIELDS,
   STOIC_CIRCUIT_BREAKER,
   STOIC_DECK_CARDS,
+  VACATION_UNTIL_ISO,
   activateShield,
   addCalendarEvent,
   addDaysISO,
   addInboxMediaItem,
   addJournalEntry,
+  addPillarObjective,
   addQuest,
+  addQuestObjective,
   applyNaturalCapture,
   applyQuestOSPatch,
   applySpontaneousDetour,
+  buildAntigravitySessionBrief,
   buildShortcutUrl,
   compileAntigravityContextMarkdown,
   computeArcReview,
@@ -30,8 +36,10 @@ import {
   computeHeatmapData,
   computeMomentumScore,
   computePillarBalance,
+  computePriorityRings,
   computeReadiness,
   computeRollingConsistency,
+  computeSanctuaryProgress,
   computeSleepDebtAdvisory,
   computeSunsetCountdowns,
   computeTimeOfDayEfficiency,
@@ -42,6 +50,7 @@ import {
   getDailyPhilosophyPrompt,
   getPhilosophyLensStats,
   getTimelineForDate,
+  getVacationFreeBlocks,
   importICSEvents,
   logCircuitBreakerRun,
   logFocusSession,
@@ -56,10 +65,14 @@ import {
   resolveInboxMediaItem,
   rollbackLastPatch,
   setContextMode,
+  setQuestPriority,
+  setSanctuaryWorld,
   shiftScheduleClock,
   toggleQuest,
+  toggleQuestObjective,
   updateJournalEntry,
   updatePulse,
+  updateReadingSession,
   validateAndNormalizeState,
   validateQuestOSPatch,
 } from '../src/model.js';
@@ -881,6 +894,219 @@ test('qr.js generates valid ISO/IEC 18004 matrix and crisp white-backed SVG for 
   assert.ok(svg.includes('fill="#FFFFFF"'), 'must include white quiet zone background for dark mode scanning');
   assert.ok(svg.includes('<path d="M'));
   assert.ok(svg.endsWith('</svg>'));
+});
+
+test('v4 quest priorities, concrete objectives, immutable helpers, and CRDT merge', () => {
+  const s = createSeedState(DEFAULT_REF_DATE);
+  const quests = s.dailyLogs[DEFAULT_REF_DATE].quests;
+  const dsa = quests.find((q) => q.title.includes('COL1101 / DSA'));
+  const pl = quests.find((q) => q.title.includes('PL Capital Deliverable'));
+  const prof = quests.find((q) => q.title.includes('Prof Research Block'));
+  const bsp = quests.find((q) => q.title.includes('BSP Head-Start'));
+  const gym = quests.find((q) => q.title.includes('Gym / Mobility 60m'));
+  const sleep = quests.find((q) => q.title.includes('8h Sleep Floor'));
+  const bsw = quests.find((q) => q.title.includes('BSW Friends Hangout'));
+  const ai = quests.find((q) => q.title.includes('Practical AI Micro-Read'));
+  const bear = quests.find((q) => q.title.includes('Evening Bear Dump'));
+
+  assert.equal(dsa.priority, 'p1');
+  assert.equal(pl.priority, 'p2');
+  assert.equal(prof.priority, 'p2');
+  assert.equal(bsp.priority, 'p2');
+  assert.equal(gym.priority, 'p3');
+  assert.equal(bear.priority, 'p3');
+  assert.equal(bsw.priority, 'p3');
+  assert.equal(ai.priority, 'p3');
+  assert.equal(sleep.priority, 'p3');
+
+  assert.equal(dsa.objectives.length, 3);
+  assert.equal(dsa.objectives[0].done, true);
+  assert.equal(dsa.objectives[1].deadline, DEFAULT_REF_DATE);
+  assert.equal(pl.objectives.length, 2);
+  assert.equal(gym.objectives.length, 2);
+
+  // Immutable toggle
+  const tog = toggleQuestObjective(s, DEFAULT_REF_DATE, dsa.id, dsa.objectives[1].id);
+  assert.equal(tog.objective.done, true);
+  assert.equal(dsa.objectives[1].done, false, 'original state must remain unmutated');
+
+  // Add objective to quest
+  const added = addQuestObjective(tog.state, DEFAULT_REF_DATE, pl.id, {
+    title: 'Double-check DCF sensitivity table',
+    deadline: '2026-12-26',
+  });
+  assert.equal(added.quest.objectives.length, 3);
+  assert.equal(added.objective.deadline, '2026-12-26');
+
+  // Add objective to pillar (existing quest)
+  const pAdded = addPillarObjective(added.state, DEFAULT_REF_DATE, 'academics', { title: 'Revise Dijkstra' });
+  assert.equal(pAdded.quest.id, dsa.id);
+  assert.equal(pAdded.quest.objectives.length, 4);
+
+  // Add objective to pillar when no quest exists for it -> creates one
+  const emptyDay = addDaysISO(DEFAULT_REF_DATE, 10);
+  const pCreated = addPillarObjective(pAdded.state, emptyDay, 'commitments', { title: 'Draft BSP outline' });
+  assert.equal(pCreated.quest.pillar, 'commitments');
+  assert.equal(pCreated.quest.objectives[0].title, 'Draft BSP outline');
+
+  // Set priority
+  const prio = setQuestPriority(pCreated.state, DEFAULT_REF_DATE, gym.id, 'p1');
+  assert.equal(prio.quest.priority, 'p1');
+
+  // Merge: union objectives by id, OR-merge done, preserve newer priority
+  let mac = toggleQuestObjective(s, DEFAULT_REF_DATE, dsa.id, dsa.objectives[2].id).state;
+  mac = addQuestObjective(mac, DEFAULT_REF_DATE, dsa.id, { title: 'Mac-only objective' }).state;
+  mac.profile.updatedAt = '2026-12-24T17:00:00.000Z';
+
+  let iphone = setQuestPriority(s, DEFAULT_REF_DATE, dsa.id, 'p2').state;
+  iphone = addQuestObjective(iphone, DEFAULT_REF_DATE, dsa.id, { title: 'iPhone-only objective' }).state;
+  iphone.profile.updatedAt = '2026-12-24T19:00:00.000Z';
+
+  const merged = mergeStates(mac, iphone);
+  const mergedDsa = merged.dailyLogs[DEFAULT_REF_DATE].quests.find((q) => q.id === dsa.id);
+  assert.equal(mergedDsa.priority, 'p2', 'newer priority wins');
+  assert.equal(mergedDsa.objectives.find((o) => o.id === dsa.objectives[2].id).done, true, 'done OR-merged');
+  assert.ok(mergedDsa.objectives.some((o) => o.title === 'Mac-only objective'));
+  assert.ok(mergedDsa.objectives.some((o) => o.title === 'iPhone-only objective'));
+});
+
+test('v4 vacation mode free blocks filter template classes through 2027-01-04 and keep manual events/detours', () => {
+  assert.equal(VACATION_UNTIL_ISO, '2027-01-04');
+  let s = createSeedState(DEFAULT_REF_DATE);
+  // Add a manual anchored event and detour on 2026-12-24
+  s = addCalendarEvent(s, {
+    title: 'Manual Mentor Call',
+    date: DEFAULT_REF_DATE,
+    startTime: '10:00',
+    durationMin: 60,
+    anchored: true,
+    kind: 'meeting',
+    source: 'manual',
+  }).state;
+  s = applySpontaneousDetour(s, DEFAULT_REF_DATE, {
+    title: 'Chai Break',
+    startTime: '12:00',
+    durationMin: 45,
+  }).state;
+
+  const vac = getVacationFreeBlocks(s, DEFAULT_REF_DATE);
+  assert.equal(vac.isVacation, true);
+  assert.equal(vac.vacationUntil, '2027-01-04');
+  assert.equal(vac.daysUntilClasses, 11);
+  assert.equal(vac.anchors.some((b) => b.source === 'template' && b.kind === 'class'), false);
+  assert.ok(vac.anchors.some((b) => b.kind === 'sleep'));
+  assert.ok(vac.anchors.some((b) => b.kind === 'vitality'));
+  assert.ok(vac.anchors.some((b) => b.title === 'Manual Mentor Call'));
+  assert.ok(vac.anchors.some((b) => b.kind === 'detour' && b.title === 'Chai Break'));
+  assert.ok(vac.freeBlocks.length >= 1);
+  assert.ok(vac.freeBlocks.every((g) => g.durationMin >= 45 && g.startMin >= 480 && g.endMin <= 1350));
+
+  // After vacation ends, rigid template classes stay in anchors
+  const postVac = getVacationFreeBlocks(s, '2027-01-05');
+  assert.equal(postVac.isVacation, false);
+  assert.equal(postVac.daysUntilClasses, 0);
+  assert.ok(postVac.anchors.some((b) => b.source === 'template' && b.kind === 'class'));
+});
+
+test('v4 priority rings compute 7d hours excluding sleep quests and 4-day weeklyBars', () => {
+  const s = createSeedState(DEFAULT_REF_DATE);
+  const res = computePriorityRings(s, DEFAULT_REF_DATE);
+  assert.equal(res.rings.length, 3);
+  assert.deepEqual(res.rings.map((r) => r.id), ['dsa', 'commitments', 'vitality']);
+  assert.deepEqual(res.rings.map((r) => r.shortLabel), ['DSA', 'CMT', 'GYM']);
+  assert.deepEqual(res.rings.map((r) => r.hoursTarget), [9, 10, 6]);
+  assert.ok(res.rings.every((r) => r.hoursDone > 0 && r.pct >= 0 && r.pct <= 100));
+  assert.ok(res.totalHours > 0);
+  assert.equal(res.rings[0].topObjective, 'Solve 2 Tree DP problems');
+  assert.equal(res.rings[1].topObjective, 'Polish valuation summary slides');
+  assert.equal(res.rings[2].topObjective, 'Upper strength compound lifts');
+
+  assert.equal(res.weeklyBars.length, 4);
+  assert.equal(res.weeklyBars[3].date, DEFAULT_REF_DATE);
+  assert.equal(res.weeklyBars[3].isToday, true);
+  assert.ok(res.weeklyBars.every((b) => b.total >= 0 && b.total <= 8));
+
+  // Completing an 8h sleep quest must NOT inflate Vitality ring hours
+  const beforeVit = res.rings[2].hoursDone;
+  const fresh = addQuest(s, DEFAULT_REF_DATE, {
+    title: 'Extra 8h Sleep Nap',
+    tier: 'vitality',
+    pillar: 'vitality',
+    durationMin: 480,
+    completed: true,
+    tags: ['sleep'],
+  }).state;
+  const afterRes = computePriorityRings(fresh, DEFAULT_REF_DATE);
+  assert.equal(afterRes.rings[2].hoursDone, beforeVit);
+});
+
+test('v4 sanctuary worlds, gita bubbles, reading session, and Antigravity session brief', () => {
+  assert.equal(SANCTUARY_WORLDS.length, 4);
+  assert.deepEqual(
+    SANCTUARY_WORLDS.map((w) => w.id),
+    ['seeded_clearing', 'sunlit_grove', 'terrace_homestead', 'sacred_valley']
+  );
+  assert.equal(GITA_WISDOM_BUBBLES.length, 6);
+  assert.deepEqual(
+    GITA_WISDOM_BUBBLES.map((b) => b.id),
+    ['karma_2_47', 'steadfast_2_56', 'warrior_3_30', 'mastery_6_5', 'fearless_16_1', 'equanimity_2_48']
+  );
+  const emojiRegex = /\p{Extended_Pictographic}/u;
+  for (const b of GITA_WISDOM_BUBBLES) {
+    assert.ok(b.label && b.ref && b.chapterTag && b.verse && b.highlight && b.understanding && b.strengthAction);
+    assert.equal(emojiRegex.test(JSON.stringify(b)), false);
+  }
+
+  let s = createSeedState(DEFAULT_REF_DATE);
+  assert.equal(s.profile.sanctuaryWorld, null);
+  const prog = computeSanctuaryProgress(s, DEFAULT_REF_DATE);
+  assert.equal(prog.worlds.length, 4);
+  assert.ok(prog.tendedToday >= 1);
+  assert.ok(prog.totalTended >= prog.tendedToday);
+  assert.equal(prog.activeWorldId, prog.unlockedWorldId);
+
+  const sw = setSanctuaryWorld(s, 'terrace_homestead');
+  assert.equal(sw.world.shortName, 'Homestead');
+  assert.equal(computeSanctuaryProgress(sw.state, DEFAULT_REF_DATE).activeWorldId, 'terrace_homestead');
+  assert.throws(() => setSanctuaryWorld(s, 'nonexistent_realm'));
+
+  // Normalize preserves valid sanctuaryWorld and strips invalid
+  const normValid = validateAndNormalizeState(sw.state);
+  assert.equal(normValid.profile.sanctuaryWorld, 'terrace_homestead');
+  const badClone = JSON.parse(JSON.stringify(sw.state));
+  badClone.profile.sanctuaryWorld = 'invalid_id';
+  assert.equal(validateAndNormalizeState(badClone).profile.sanctuaryWorld, null);
+
+  // Reading session CRUD + merge
+  assert.equal(s.readingSession.title, 'Meditations · Marcus Aurelius');
+  const rUpd = updateReadingSession(s, {
+    addMinutes: 20,
+    addPages: 12,
+    addArticle: 'Seneca On Shortness of Life Notes',
+  });
+  assert.equal(rUpd.readingSession.minutesToday, 45);
+  assert.equal(rUpd.readingSession.pageCurrent, 76);
+  assert.ok(rUpd.readingSession.articles.includes('Seneca On Shortness of Life Notes'));
+
+  const merged = mergeStates(sw.state, rUpd.state);
+  assert.ok(merged.readingSession.articles.includes('Seneca On Shortness of Life Notes'));
+  assert.equal(merged.readingSession.minutesToday, 45);
+
+  // Session brief strictly excludes stressTag
+  let briefState = updatePulse(rUpd.state, DEFAULT_REF_DATE, { stressTag: 'personal_family' }).state;
+  briefState = setSanctuaryWorld(briefState, 'sunlit_grove').state;
+  const brief = buildAntigravitySessionBrief(briefState, DEFAULT_REF_DATE);
+  assert.equal(brief.includes('personal_family'), false);
+  assert.equal(brief.includes('Personal/Family weight'), false);
+  assert.ok(brief.includes('Context Mode'));
+  assert.ok(brief.includes('Vacation Status'));
+  assert.ok(brief.includes('### P1'));
+  assert.ok(brief.includes('### P2'));
+  assert.ok(brief.includes('### P3'));
+  assert.ok(brief.includes('Solve 2 Tree DP problems'));
+  assert.ok(brief.includes('Priority Rings'));
+  assert.ok(brief.includes('Reading Session'));
+  assert.ok(brief.includes('Sunlit Grove'));
 });
 
 test('hygiene: zero raw emojis across core engine JS files', () => {

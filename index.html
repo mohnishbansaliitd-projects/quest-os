@@ -8,12 +8,14 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="QuestOS" />
-  <title>QuestOS — Personal Daily AI OS</title>
+  <title>QuestOS — Living Sanctuary</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
-  <link rel="preload" href="./fonts/DepartureMono-Regular.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="./fonts/InstrumentSerif-Regular.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="./fonts/InstrumentSerif-Italic.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="./fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="./fonts/GeistMono-Variable.woff2" as="font" type="font/woff2" crossorigin />
   <script>
     try {
       const raw = localStorage.getItem('quest_os_iitd_v2') || localStorage.getItem('quest_os_iitd_v1');
@@ -29,48 +31,67 @@
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <header class="calm-topbar">
-      <div class="calm-topbar-left">
-        <span class="calm-date" id="top-date">THU · 24 DEC</span>
-        <button type="button" class="calm-mode-btn" id="context-mode-trigger" data-action="open-context-mode" data-mode="normal" aria-label="Switch Context Mode">
-          <span class="calm-mode-dot" id="top-mode-dot" data-mode="normal"></span>
-          <span id="top-mode-label">Normal</span>
-          <span class="calm-chevron" id="top-mode-chevron"></span>
-        </button>
-      </div>
-      <div class="calm-top-actions">
-        <button type="button" class="calm-icon-btn" id="top-sync-btn" aria-label="Multi-device cloud sync status" title="Multi-device cloud sync">
-          <span id="top-sync-icon"></span>
-          <span class="sync-status-dot is-local" id="top-sync-dot"></span>
-        </button>
-        <button type="button" class="calm-sos-pill" id="sos-btn" aria-label="Open 60-second Stoic Circuit Breaker">SOS</button>
-        <button type="button" class="calm-icon-btn" id="theme-btn" aria-label="Switch Opal Dark and Are.na Light theme" title="Switch theme"></button>
+  <!-- Full-Bleed Blurred Living Sanctuary Backdrop -->
+  <div id="sanctuary-backdrop" class="sanctuary-backdrop" aria-hidden="true">
+    <div class="sanctuary-layer-wrap" id="sanctuary-layer-wrap">
+      <img id="sanctuary-img-a" class="sanctuary-img is-active" src="./assets/worlds/seeded_clearing.jpg" alt="" decoding="async" />
+      <img id="sanctuary-img-b" class="sanctuary-img" src="" alt="" decoding="async" />
+    </div>
+    <div class="sanctuary-scrim"></div>
+  </div>
+
+  <div class="app-shell" id="app-shell">
+    <header class="v4-topbar ui-fade" id="v4-topbar">
+      <div class="v4-topbar-pill">
+        <div class="v4-topbar-left">
+          <span class="v4-date tabular" id="top-date">THU · 24 DEC</span>
+          <button type="button" class="v4-mode-pill" id="context-mode-trigger" data-action="open-context-mode" data-mode="normal" aria-label="Switch Context Mode">
+            <span class="v4-mode-dot" id="top-mode-dot" data-mode="normal"></span>
+            <span id="top-mode-label">Vacation</span>
+            <span class="v4-chevron" id="top-mode-chevron"></span>
+          </button>
+        </div>
+        <div class="v4-topbar-right">
+          <button type="button" class="v4-icon-btn" id="top-sync-btn" aria-label="Multi-device cloud sync status" title="Multi-device cloud sync">
+            <span id="top-sync-icon"></span>
+            <span class="sync-status-dot is-local" id="top-sync-dot"></span>
+          </button>
+          <button type="button" class="v4-sos-pill" id="sos-btn" aria-label="Open 60-second Stoic Circuit Breaker">SOS</button>
+          <button type="button" class="v4-icon-btn" id="theme-btn" aria-label="Switch Dark and Light theme" title="Switch theme"></button>
+        </div>
       </div>
     </header>
 
     <main id="view-root" class="view-root" aria-live="polite"></main>
   </div>
 
-  <nav class="tab-dock" id="tab-dock" aria-label="Primary navigation">
+  <!-- Floating Return to Arcs Pill (shown only in Arcs View World mode) -->
+  <div id="return-world-wrap" class="return-world-wrap" hidden>
+    <button type="button" class="return-world-btn" id="return-world-btn" data-action="toggle-view-world">
+      <span id="return-world-icon"></span>
+      <span>Return to Arcs</span>
+    </button>
+  </div>
+
+  <nav class="tab-dock ui-fade" id="tab-dock" aria-label="Primary navigation">
     <button type="button" class="tab-btn flashlight-tab active" data-tab="today" aria-current="page">
-      <span class="tab-icon" data-icon="today"></span>
+      <span class="tab-icon" data-icon="sun"></span>
       <span class="tab-label">Today</span>
     </button>
     <button type="button" class="tab-btn flashlight-tab" data-tab="focus">
-      <span class="tab-icon" data-icon="focus"></span>
+      <span class="tab-icon" data-icon="target"></span>
       <span class="tab-label">Focus</span>
     </button>
-    <button type="button" class="tab-btn flashlight-tab" data-tab="journal">
-      <span class="tab-icon" data-icon="journal"></span>
-      <span class="tab-label">Journal</span>
+    <button type="button" class="tab-btn flashlight-tab" data-tab="mindset">
+      <span class="tab-icon" data-icon="shield"></span>
+      <span class="tab-label">Mindset</span>
     </button>
     <button type="button" class="tab-btn flashlight-tab" data-tab="arcs">
-      <span class="tab-icon" data-icon="arcs"></span>
+      <span class="tab-icon" data-icon="rings"></span>
       <span class="tab-label">Arcs</span>
     </button>
     <button type="button" class="tab-btn flashlight-tab" data-tab="system">
-      <span class="tab-icon" data-icon="system"></span>
+      <span class="tab-icon" data-icon="sliders"></span>
       <span class="tab-label">System</span>
     </button>
   </nav>

@@ -7,6 +7,117 @@
 export const SCHEMA_VERSION = 2;
 export const DEFAULT_REF_DATE = '2026-12-24';
 export const DISCIPLINE_SHIELD_XP = 50;
+export const VACATION_UNTIL_ISO = '2027-01-04';
+
+export const QUEST_PRIORITIES = ['p1', 'p2', 'p3'];
+
+export const SANCTUARY_WORLDS = [
+  {
+    id: 'seeded_clearing',
+    shortName: 'Clearing',
+    title: 'Seeded Clearing',
+    subtitle: 'Sapling planted · first lantern lit',
+    image: './assets/worlds/seeded_clearing.jpg',
+    unlockHint: 'Start tending today',
+  },
+  {
+    id: 'sunlit_grove',
+    shortName: 'Grove',
+    title: 'Sunlit Grove',
+    subtitle: 'Canopy growing · first birds & deer',
+    image: './assets/worlds/sunlit_grove.jpg',
+    unlockHint: '10 tended tasks or focus blocks',
+  },
+  {
+    id: 'terrace_homestead',
+    shortName: 'Homestead',
+    title: 'Terrace Homestead',
+    subtitle: 'Couple & child tending the garden',
+    image: './assets/worlds/terrace_homestead.jpg',
+    unlockHint: '25 tended tasks or focus blocks',
+  },
+  {
+    id: 'sacred_valley',
+    shortName: 'Valley',
+    title: 'Sacred Valley',
+    subtitle: 'Blossoming valley · starlit stream',
+    image: './assets/worlds/sacred_valley.jpg',
+    unlockHint: '50 tended tasks or focus blocks',
+  },
+];
+
+const SANCTUARY_WORLD_MAP = Object.fromEntries(SANCTUARY_WORLDS.map((w) => [w.id, w]));
+
+export const GITA_WISDOM_BUBBLES = [
+  {
+    id: 'karma_2_47',
+    label: 'Karma Yoga',
+    ref: '2.47',
+    chapterTag: 'Ch. 2 · Sankhya Yoga',
+    verse: 'Karmanye vadhikaraste ma phaleshu kadachana.',
+    highlight: 'You have a right to wholehearted action alone, never to anxiety over its fruits.',
+    understanding: 'Outcome obsession drains the exact focus needed to earn the outcome. Pour craftsmanship into the next block and release scoreboard noise.',
+    strengthAction: 'Pick your single P1 objective and work one clean 50-minute block without checking results or messages.',
+  },
+  {
+    id: 'steadfast_2_56',
+    label: 'Steadfast Mind',
+    ref: '2.56',
+    chapterTag: 'Ch. 2 · Sthitaprajna',
+    verse: 'Dukheshv anudvigna-manah sukheshu vigata-sprihah.',
+    highlight: 'Unshaken in difficulty, free from craving in praise, anchored beyond attachment, fear, and anger.',
+    understanding: 'Real composure is not suppressing feeling; it is refusing to let a bad hour rewrite your standards or an easy win inflate your ego.',
+    strengthAction: 'When friction hits today, take three slow exhales, name the controllable fact, and resume your next scheduled step.',
+  },
+  {
+    id: 'warrior_3_30',
+    label: 'Inner Warrior',
+    ref: '3.30',
+    chapterTag: 'Ch. 3 · Karma Yoga',
+    verse: 'Mayi sarvani karmani sannyasyadhyatma-chetasa.',
+    highlight: 'Offer every duty with a clear mind, free from feverish ego, and step forward into the work.',
+    understanding: 'Most procrastination is disguised inner drama. Drop the mental commentary about how hard it feels and execute cleanly like a craftsperson.',
+    strengthAction: 'Close every unnecessary tab, silence the phone in another room, and start the task you have been negotiating with.',
+  },
+  {
+    id: 'mastery_6_5',
+    label: 'Self-Mastery',
+    ref: '6.5',
+    chapterTag: 'Ch. 6 · Dhyana Yoga',
+    verse: 'Uddhared atmanatmanam natmanam avasadayet.',
+    highlight: 'Lift yourself by yourself; do not drag yourself down. The trained mind is your truest ally.',
+    understanding: 'Self-respect is built in private promises kept: sleep floor honored, distractions declined, and difficult work begun on time.',
+    strengthAction: 'Honor one unglamorous promise today — bedtime, gym compound lifts, or the first 25 minutes of DSA.',
+  },
+  {
+    id: 'fearless_16_1',
+    label: 'Fearlessness',
+    ref: '16.1',
+    chapterTag: 'Ch. 16 · Daivi Sampad',
+    verse: 'Abhayam sattva-samshuddhir jnana-yoga-vyavasthitih.',
+    highlight: 'Fearlessness, clarity of intent, and steady self-discipline form the bedrock of strength.',
+    understanding: 'Courage is rarely loud. It looks like sending the overdue email, tackling the intimidating Tree DP problem, or saying no to campus noise.',
+    strengthAction: 'Do the single honest action you have been postponing before the afternoon ends.',
+  },
+  {
+    id: 'equanimity_2_48',
+    label: 'Equanimity',
+    ref: '2.48',
+    chapterTag: 'Ch. 2 · Samatvam',
+    verse: 'Yoga-sthah kuru karmani sangam tyaktva dhananjaya.',
+    highlight: 'Act from steady poise, letting go of rigid clinging — equanimity itself is yoga.',
+    understanding: 'College days derail, meetings slip, and problems surprise you. Balanced poise lets you adapt immediately without losing an entire evening to irritation.',
+    strengthAction: 'If a plan shifts today, treat it as neutral data, move one block cleanly, and protect your evening calm.',
+  },
+];
+
+const DEFAULT_READING_SESSION = {
+  title: 'Meditations · Marcus Aurelius',
+  minutesToday: 25,
+  pageCurrent: 64,
+  pageTotal: 192,
+  articles: ['Antigravity: Deep Focus Architecture', 'Gita Ch. 2 Practical Notes'],
+};
 
 export const RANK_TITLES = [
   'Initiate',
@@ -789,6 +900,41 @@ export function createDefaultScheduleTemplate() {
  * Object Builders (Quests, Events, Journal Entries, Pulse Normalization)
  * -------------------------------------------------------------------------- */
 
+function normalizePriority(priority) {
+  const p = String(priority || '').toLowerCase().trim();
+  return QUEST_PRIORITIES.includes(p) ? p : 'p2';
+}
+
+function makeObjective(raw = {}) {
+  return {
+    id: raw.id || uid('obj'),
+    title: String(raw.title || '').trim(),
+    done: Boolean(raw.done),
+    deadline: isValidISO(raw.deadline) ? raw.deadline : null,
+  };
+}
+
+function normalizeReadingSession(raw = {}) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const pageTotal = Math.max(1, Math.round(Number(src.pageTotal) || DEFAULT_READING_SESSION.pageTotal));
+  const rawCurrent = Number.isFinite(Number(src.pageCurrent))
+    ? Number(src.pageCurrent)
+    : DEFAULT_READING_SESSION.pageCurrent;
+  const pageCurrent = Math.max(0, Math.min(pageTotal, Math.round(rawCurrent)));
+  const minutesToday = Number.isFinite(Number(src.minutesToday))
+    ? Math.max(0, Math.round(Number(src.minutesToday)))
+    : DEFAULT_READING_SESSION.minutesToday;
+  const rawArticles = Array.isArray(src.articles) ? src.articles : DEFAULT_READING_SESSION.articles;
+  const articles = Array.from(new Set(rawArticles.map((a) => String(a || '').trim()).filter(Boolean)));
+  return {
+    title: String(src.title || '').trim() || DEFAULT_READING_SESSION.title,
+    minutesToday,
+    pageCurrent,
+    pageTotal,
+    articles,
+  };
+}
+
 function makeQuest({
   id,
   title,
@@ -810,6 +956,8 @@ function makeQuest({
   pausedByShield = null,
   pausedByMode = null,
   note = '',
+  priority = 'p2',
+  objectives = [],
 }) {
   return {
     id: id || uid('q'),
@@ -832,6 +980,10 @@ function makeQuest({
     pausedByShield: pausedByShield && SHIELD_MAP[pausedByShield] ? pausedByShield : null,
     pausedByMode: pausedByMode && CONTEXT_MODE_MAP[pausedByMode] ? pausedByMode : null,
     note: String(note || ''),
+    priority: normalizePriority(priority),
+    objectives: Array.isArray(objectives)
+      ? objectives.map((o) => makeObjective(o)).filter((o) => o.title)
+      : [],
   };
 }
 
@@ -1214,15 +1366,64 @@ export function createSeedState(refDate = DEFAULT_REF_DATE) {
       detours: [],
       intercepts: [],
       quests: [
-        makeQuest({ id: 't_v1', title: '8h Sleep Floor', tier: 'vitality', pillar: 'vitality', xp: 60, timeSlot: 'night', durationMin: 480, completed: true, tags: ['sleep'] }),
-        makeQuest({ id: 't_v2', title: 'Gym / Mobility 60m', tier: 'vitality', pillar: 'vitality', xp: 60, timeSlot: 'post_gym', durationMin: 60, completed: false, tags: ['gym'], milestoneId: 'ms_vitality' }),
-        makeQuest({ id: 't_v3', title: 'Evening Bear Dump & Stoic Reading 25m', tier: 'vitality', pillar: 'philosophy', xp: 60, timeSlot: 'night', durationMin: 25, completed: false, tags: ['reading', 'philosophy'], milestoneId: 'ms_philosophy' }),
-        makeQuest({ id: 't_m1', title: 'PL Capital Deliverable · 2h', tier: 'main', pillar: 'commitments', xp: 90, timeSlot: 'morning_lhc', durationMin: 120, completed: false, tags: ['pl_capital'], milestoneId: 'ms_pl' }),
-        makeQuest({ id: 't_m2', title: 'Prof Research Block · 1.5h', tier: 'main', pillar: 'commitments', xp: 75, timeSlot: 'morning_lhc', durationMin: 90, completed: false, tags: ['research'], milestoneId: 'ms_prof' }),
-        makeQuest({ id: 't_m3', title: 'COL1101 / DSA Practice · 1.5h', tier: 'main', pillar: 'academics', xp: 80, timeSlot: 'post_gym', durationMin: 90, completed: false, tags: ['dsa'], milestoneId: 'ms_dsa' }),
-        makeQuest({ id: 't_m4', title: 'BSP Head-Start + Prof Mailing · 1h', tier: 'main', pillar: 'commitments', xp: 65, timeSlot: 'evening', durationMin: 60, completed: false, tags: ['bsp', 'mailing'], nonEssential: true, milestoneId: 'ms_bsp_mail' }),
-        makeQuest({ id: 't_s1', title: 'BSW Friends Hangout — Social Only', tier: 'side', pillar: 'joy_social', xp: 25, timeSlot: 'evening', durationMin: 45, completed: false, tags: ['bsw', 'friends'], milestoneId: 'ms_social' }),
-        makeQuest({ id: 't_s2', title: 'Practical AI Micro-Read · 15m', tier: 'side', pillar: 'ai_fluency', xp: 25, timeSlot: 'night', durationMin: 15, completed: false, tags: ['ai_fluency'], nonEssential: true }),
+        makeQuest({ id: 't_v1', title: '8h Sleep Floor', tier: 'vitality', pillar: 'vitality', xp: 60, timeSlot: 'night', durationMin: 480, completed: true, tags: ['sleep'], priority: 'p3' }),
+        makeQuest({
+          id: 't_v2',
+          title: 'Gym / Mobility 60m',
+          tier: 'vitality',
+          pillar: 'vitality',
+          xp: 60,
+          timeSlot: 'post_gym',
+          durationMin: 60,
+          completed: false,
+          tags: ['gym'],
+          milestoneId: 'ms_vitality',
+          priority: 'p3',
+          objectives: [
+            { id: 'obj_gym_1', title: 'Upper strength compound lifts', done: false, deadline: null },
+            { id: 'obj_gym_2', title: '15m shoulder & hip mobility', done: false, deadline: null },
+          ],
+        }),
+        makeQuest({ id: 't_v3', title: 'Evening Bear Dump & Stoic Reading 25m', tier: 'vitality', pillar: 'philosophy', xp: 60, timeSlot: 'night', durationMin: 25, completed: false, tags: ['reading', 'philosophy'], milestoneId: 'ms_philosophy', priority: 'p3' }),
+        makeQuest({
+          id: 't_m1',
+          title: 'PL Capital Deliverable · 2h',
+          tier: 'main',
+          pillar: 'commitments',
+          xp: 90,
+          timeSlot: 'morning_lhc',
+          durationMin: 120,
+          completed: false,
+          tags: ['pl_capital'],
+          milestoneId: 'ms_pl',
+          priority: 'p2',
+          objectives: [
+            { id: 'obj_pl_1', title: 'Polish valuation summary slides', done: false, deadline: null },
+            { id: 'obj_pl_2', title: 'Send brief before 6 PM', done: false, deadline: null },
+          ],
+        }),
+        makeQuest({ id: 't_m2', title: 'Prof Research Block · 1.5h', tier: 'main', pillar: 'commitments', xp: 75, timeSlot: 'morning_lhc', durationMin: 90, completed: false, tags: ['research'], milestoneId: 'ms_prof', priority: 'p2' }),
+        makeQuest({
+          id: 't_m3',
+          title: 'COL1101 / DSA Practice · 1.5h',
+          tier: 'main',
+          pillar: 'academics',
+          xp: 80,
+          timeSlot: 'post_gym',
+          durationMin: 90,
+          completed: false,
+          tags: ['dsa'],
+          milestoneId: 'ms_dsa',
+          priority: 'p1',
+          objectives: [
+            { id: 'obj_dsa_1', title: 'Review Lecture 8 notes', done: true, deadline: null },
+            { id: 'obj_dsa_2', title: 'Solve 2 Tree DP problems', done: false, deadline: today },
+            { id: 'obj_dsa_3', title: 'Dry-run heapify edge cases', done: false, deadline: today },
+          ],
+        }),
+        makeQuest({ id: 't_m4', title: 'BSP Head-Start + Prof Mailing · 1h', tier: 'main', pillar: 'commitments', xp: 65, timeSlot: 'evening', durationMin: 60, completed: false, tags: ['bsp', 'mailing'], nonEssential: true, milestoneId: 'ms_bsp_mail', priority: 'p2' }),
+        makeQuest({ id: 't_s1', title: 'BSW Friends Hangout — Social Only', tier: 'side', pillar: 'joy_social', xp: 25, timeSlot: 'evening', durationMin: 45, completed: false, tags: ['bsw', 'friends'], milestoneId: 'ms_social', priority: 'p3' }),
+        makeQuest({ id: 't_s2', title: 'Practical AI Micro-Read · 15m', tier: 'side', pillar: 'ai_fluency', xp: 25, timeSlot: 'night', durationMin: 15, completed: false, tags: ['ai_fluency'], nonEssential: true, priority: 'p3' }),
       ],
     },
   };
@@ -1373,6 +1574,7 @@ export function createSeedState(refDate = DEFAULT_REF_DATE) {
       theme: 'dark',
       soundMuted: false,
       contextMode: 'normal',
+      sanctuaryWorld: null,
       activeWeekParity: 'A',
       clockShiftMinutes: 0,
       focusMinutesTotal: 122,
@@ -1398,6 +1600,7 @@ export function createSeedState(refDate = DEFAULT_REF_DATE) {
     },
     circuitBreakerLogs: [],
     inboxMedia: [],
+    readingSession: deepClone(DEFAULT_READING_SESSION),
     scheduleTemplate: createDefaultScheduleTemplate(),
     agentSync: {
       adapterMode: 'local_bridge',
@@ -2674,9 +2877,96 @@ export function updateQuest(state, dateISO, questId, patch) {
   if (Array.isArray(patch.tags)) quest.tags = patch.tags.map((t) => String(t).toLowerCase().trim()).filter(Boolean);
   if (patch.nonEssential !== undefined) quest.nonEssential = Boolean(patch.nonEssential);
   if (patch.note !== undefined) quest.note = String(patch.note || '');
+  if (patch.priority !== undefined) quest.priority = normalizePriority(patch.priority);
+  if (Array.isArray(patch.objectives)) {
+    quest.objectives = patch.objectives.map((o) => makeObjective(o)).filter((o) => o.title);
+  }
   syncWellbeingAndShieldPauses(next, dateISO);
   next.profile.updatedAt = new Date().toISOString();
   return next;
+}
+
+const PRIORITY_RANK = { p1: 0, p2: 1, p3: 2 };
+
+export function toggleQuestObjective(state, dateISO, questId, objectiveId) {
+  const next = deepClone(state);
+  const log = ensureDayLog(next, dateISO);
+  const quest = log.quests.find((q) => q.id === questId);
+  if (!quest || !Array.isArray(quest.objectives)) {
+    return { state: next, quest: quest || null, objective: null };
+  }
+  const objective = quest.objectives.find((o) => o.id === objectiveId);
+  if (!objective) {
+    return { state: next, quest, objective: null };
+  }
+  objective.done = !objective.done;
+  next.profile.updatedAt = new Date().toISOString();
+  return { state: next, quest, objective };
+}
+
+export function addQuestObjective(state, dateISO, questId, { title, deadline = null } = {}) {
+  const cleanTitle = String(title || '').trim();
+  if (!cleanTitle) throw new Error('Objective title is required.');
+  const next = deepClone(state);
+  const log = ensureDayLog(next, dateISO);
+  const quest = log.quests.find((q) => q.id === questId);
+  if (!quest) {
+    return { state: next, quest: null, objective: null };
+  }
+  if (!Array.isArray(quest.objectives)) quest.objectives = [];
+  const objective = makeObjective({ title: cleanTitle, done: false, deadline });
+  quest.objectives.push(objective);
+  next.profile.updatedAt = new Date().toISOString();
+  return { state: next, quest, objective };
+}
+
+export function addPillarObjective(state, dateISO, pillarId, { title, deadline = null } = {}) {
+  const cleanTitle = String(title || '').trim();
+  if (!cleanTitle) throw new Error('Objective title is required.');
+  const targetPillar = PILLAR_MAP[pillarId] ? pillarId : 'academics';
+  const next = deepClone(state);
+  const log = ensureDayLog(next, dateISO);
+
+  const candidates = log.quests
+    .filter((q) => q.pillar === targetPillar && !q.pausedByWellbeing && !q.pausedByShield && !q.pausedByMode)
+    .sort((a, b) => {
+      if (Boolean(a.completed) !== Boolean(b.completed)) return a.completed ? 1 : -1;
+      const pa = PRIORITY_RANK[normalizePriority(a.priority)] ?? 1;
+      const pb = PRIORITY_RANK[normalizePriority(b.priority)] ?? 1;
+      return pa - pb;
+    });
+
+  let quest = candidates[0] || null;
+  if (!quest) {
+    const pillarMeta = PILLAR_MAP[targetPillar];
+    quest = makeQuest({
+      title: `${pillarMeta.shortName} Focus Block`,
+      tier: targetPillar === 'vitality' ? 'vitality' : 'main',
+      pillar: targetPillar,
+      priority: targetPillar === 'academics' ? 'p1' : targetPillar === 'commitments' ? 'p2' : 'p3',
+      objectives: [],
+    });
+    log.quests.push(quest);
+  }
+
+  if (!Array.isArray(quest.objectives)) quest.objectives = [];
+  const objective = makeObjective({ title: cleanTitle, done: false, deadline });
+  quest.objectives.push(objective);
+  syncWellbeingAndShieldPauses(next, dateISO);
+  next.profile.updatedAt = new Date().toISOString();
+  return { state: next, quest, objective };
+}
+
+export function setQuestPriority(state, dateISO, questId, priority) {
+  const next = deepClone(state);
+  const log = ensureDayLog(next, dateISO);
+  const quest = log.quests.find((q) => q.id === questId);
+  if (!quest) {
+    return { state: next, quest: null };
+  }
+  quest.priority = normalizePriority(priority);
+  next.profile.updatedAt = new Date().toISOString();
+  return { state: next, quest };
 }
 
 export function deleteQuest(state, dateISO, questId) {
@@ -3559,6 +3849,339 @@ export function compileAntigravityContextMarkdown(state, refDate = todayISO()) {
   return lines.join('\n');
 }
 
+export function buildAntigravitySessionBrief(state, dateISO = todayISO()) {
+  const iso = todayISO(dateISO);
+  const log = state.dailyLogs?.[iso];
+  const readiness = computeReadiness(state, iso);
+  const modeLabel = CONTEXT_MODE_MAP[readiness.contextMode]?.label || 'Normal';
+  const vacation = getVacationFreeBlocks(state, iso);
+  const rings = computePriorityRings(state, iso);
+  const sanctuary = computeSanctuaryProgress(state, iso);
+  const reading = normalizeReadingSession(state.readingSession);
+
+  const activeQuests = (log?.quests || []).filter(
+    (q) => !q.pausedByWellbeing && !q.pausedByShield && !q.pausedByMode
+  );
+  const grouped = { p1: [], p2: [], p3: [] };
+  for (const q of activeQuests) {
+    const pKey = normalizePriority(q.priority);
+    grouped[pKey].push(q);
+  }
+
+  const formatQuestLines = (list) => {
+    if (!list.length) return ['- None scheduled'];
+    return list.flatMap((q) => {
+      const status = q.completed ? 'DONE' : 'OPEN';
+      const head = `- [${status}] ${q.title} (${q.pillar}, ${q.durationMin}m)`;
+      const openObjs = (q.objectives || []).filter((o) => !o.done);
+      if (!openObjs.length) return [head];
+      return [
+        head,
+        ...openObjs.map((o) => `  - [ ] ${o.title}${o.deadline ? ` (due ${o.deadline})` : ''}`),
+      ];
+    });
+  };
+
+  const lines = [
+    `# Antigravity Session Brief — ${state.profile?.name || 'Mohnish'} (${iso})`,
+    '',
+    '> Concise focus handoff. Local-only stress tags are strictly excluded.',
+    '',
+    `- **Context Mode:** ${modeLabel}`,
+    `- **Vacation Status:** ${vacation.isVacation ? `Active through ${vacation.vacationUntil} (${vacation.daysUntilClasses}d until classes resume; ${vacation.freeBlocks.length} open blocks)` : `Regular semester schedule (classes resumed after ${vacation.vacationUntil})`}`,
+    `- **Active Sanctuary World:** ${sanctuary.activeWorld.title} (${sanctuary.tendedToday} tended today, ${sanctuary.totalTended} total)`,
+    '',
+    '## Priority Rings (Trailing 7d)',
+    `- **Total Devoted:** ${rings.totalHours}h`,
+    ...rings.rings.map((r) => `- **${r.shortLabel} (${r.label}):** ${r.hoursDone}h / ${r.hoursTarget}h (${r.pct}%)${r.topObjective ? ` — next: ${r.topObjective}` : ''}`),
+    '',
+    '## Today\'s Quests & Open Objectives',
+    '### P1',
+    ...formatQuestLines(grouped.p1),
+    '### P2',
+    ...formatQuestLines(grouped.p2),
+    '### P3',
+    ...formatQuestLines(grouped.p3),
+    '',
+    '## Reading Session',
+    `- **Current Book:** ${reading.title} (p. ${reading.pageCurrent}/${reading.pageTotal}, ${reading.minutesToday}m today)`,
+    ...(reading.articles.length ? [`- **Saved Articles:** ${reading.articles.join(' · ')}`] : []),
+  ];
+
+  return lines.join('\n');
+}
+
+/* --------------------------------------------------------------------------
+ * v4 Vacation Free Blocks, Priority Rings, Living Sanctuary & Reading
+ * -------------------------------------------------------------------------- */
+
+function isSleepQuest(q) {
+  if (!q) return false;
+  if (Array.isArray(q.tags) && q.tags.includes('sleep')) return true;
+  return /\bsleep\b/i.test(String(q.title || ''));
+}
+
+export function getVacationFreeBlocks(state, dateISO = todayISO()) {
+  const iso = isValidISO(dateISO) ? dateISO : todayISO();
+  const isVacation = iso <= VACATION_UNTIL_ISO;
+  const daysUntilClasses = isVacation ? Math.max(0, daysBetweenISO(iso, VACATION_UNTIL_ISO)) : 0;
+
+  const timeline = getTimelineForDate(state, iso);
+  const anchors = isVacation
+    ? timeline.filter((b) => !(b.source === 'template' && (b.kind === 'class' || b.kind === 'lecture' || b.kind === 'tutorial')))
+    : timeline;
+
+  const dayStart = 8 * 60;
+  const dayEnd = 22 * 60 + 30;
+  const clippedBusy = [];
+
+  for (const b of anchors) {
+    // Handle overnight wrapped blocks (e.g., 23:45-07:45 or shifted 00:45-08:45)
+    if (b.endMin > 1440) {
+      const headS = Math.max(dayStart, b.startMin);
+      const headE = Math.min(dayEnd, 1440);
+      if (headE > headS) clippedBusy.push({ start: headS, end: headE });
+      const tailS = Math.max(dayStart, 0);
+      const tailE = Math.min(dayEnd, b.endMin - 1440);
+      if (tailE > tailS) clippedBusy.push({ start: tailS, end: tailE });
+    } else {
+      const s = Math.max(dayStart, b.startMin);
+      const e = Math.min(dayEnd, b.endMin);
+      if (e > s) clippedBusy.push({ start: s, end: e });
+    }
+  }
+
+  clippedBusy.sort((a, b) => a.start - b.start);
+  const mergedBusy = [];
+  for (const interval of clippedBusy) {
+    if (!mergedBusy.length || interval.start > mergedBusy[mergedBusy.length - 1].end) {
+      mergedBusy.push({ start: interval.start, end: interval.end });
+    } else {
+      mergedBusy[mergedBusy.length - 1].end = Math.max(mergedBusy[mergedBusy.length - 1].end, interval.end);
+    }
+  }
+
+  const freeBlocks = [];
+  let cursor = dayStart;
+  const pushGap = (s, e) => {
+    const durationMin = e - s;
+    if (durationMin < 45) return;
+    let label = 'Evening Open Block';
+    if (durationMin >= 180 && s < 12 * 60) label = 'Open Deep Work Window';
+    else if (s < 12 * 60) label = 'Morning Open Window';
+    else if (s < 17 * 60) label = 'Afternoon Open Window';
+    freeBlocks.push({
+      startTime: minutesToTime(s),
+      endTime: minutesToTime(e),
+      startMin: s,
+      endMin: e,
+      durationMin,
+      label,
+    });
+  };
+
+  for (const interval of mergedBusy) {
+    if (interval.start > cursor) pushGap(cursor, interval.start);
+    cursor = Math.max(cursor, interval.end);
+  }
+  if (dayEnd > cursor) pushGap(cursor, dayEnd);
+
+  return {
+    date: iso,
+    isVacation,
+    vacationUntil: VACATION_UNTIL_ISO,
+    daysUntilClasses,
+    anchors,
+    freeBlocks,
+  };
+}
+
+function topObjectiveForPillar(state, iso, pillarId) {
+  const quests = (state.dailyLogs?.[iso]?.quests || [])
+    .filter((q) => q.pillar === pillarId && !isSleepQuest(q) && !q.pausedByWellbeing && !q.pausedByShield && !q.pausedByMode)
+    .sort((a, b) => {
+      if (Boolean(a.completed) !== Boolean(b.completed)) return a.completed ? 1 : -1;
+      return (PRIORITY_RANK[normalizePriority(a.priority)] ?? 1) - (PRIORITY_RANK[normalizePriority(b.priority)] ?? 1);
+    });
+  if (!quests.length) return '';
+  for (const q of quests) {
+    const openObj = (q.objectives || []).find((o) => !o.done);
+    if (openObj) return openObj.title;
+  }
+  return quests[0].title;
+}
+
+export function computePriorityRings(state, dateISO = todayISO()) {
+  const iso = isValidISO(dateISO) ? dateISO : todayISO();
+  const minuteTotals = { academics: 0, commitments: 0, vitality: 0 };
+
+  for (let offset = -6; offset <= 0; offset += 1) {
+    const dISO = addDaysISO(iso, offset);
+    const log = state.dailyLogs?.[dISO];
+    for (const q of (log?.quests || [])) {
+      if (!q.completed || isSleepQuest(q)) continue;
+      if (minuteTotals[q.pillar] !== undefined) {
+        minuteTotals[q.pillar] += Math.max(0, Number(q.durationMin) || 0);
+      }
+    }
+  }
+
+  for (const s of (state.focusSessions || [])) {
+    if (!isValidISO(s.date)) continue;
+    const diff = daysBetweenISO(s.date, iso);
+    if (diff < 0 || diff > 6) continue;
+    if (minuteTotals[s.pillar] !== undefined) {
+      minuteTotals[s.pillar] += Math.max(0, Number(s.actualMin) || 0);
+    }
+  }
+
+  const ringSpecs = [
+    { id: 'dsa', shortLabel: 'DSA', label: 'Academics & DSA', pillar: 'academics', hoursTarget: 9 },
+    { id: 'commitments', shortLabel: 'CMT', label: 'Commitments', pillar: 'commitments', hoursTarget: 10 },
+    { id: 'vitality', shortLabel: 'GYM', label: 'Vitality / Gym', pillar: 'vitality', hoursTarget: 6 },
+  ];
+
+  const rings = ringSpecs.map((spec) => {
+    const hoursDone = Number((minuteTotals[spec.pillar] / 60).toFixed(1));
+    const pct = Math.min(100, Math.round((hoursDone / spec.hoursTarget) * 100));
+    return {
+      ...spec,
+      hoursDone,
+      pct,
+      topObjective: topObjectiveForPillar(state, iso, spec.pillar),
+    };
+  });
+
+  const totalHours = Number(rings.reduce((sum, r) => sum + r.hoursDone, 0).toFixed(1));
+
+  const weeklyBars = [];
+  for (let offset = -3; offset <= 0; offset += 1) {
+    const dISO = addDaysISO(iso, offset);
+    const dayMins = { academics: 0, commitments: 0, vitality: 0 };
+    const log = state.dailyLogs?.[dISO];
+    for (const q of (log?.quests || [])) {
+      if (!q.completed || isSleepQuest(q)) continue;
+      if (dayMins[q.pillar] !== undefined) {
+        dayMins[q.pillar] += Math.max(0, Number(q.durationMin) || 0);
+      }
+    }
+    for (const s of (state.focusSessions || [])) {
+      if (s.date !== dISO) continue;
+      if (dayMins[s.pillar] !== undefined) {
+        dayMins[s.pillar] += Math.max(0, Number(s.actualMin) || 0);
+      }
+    }
+    const dsa = Number((dayMins.academics / 60).toFixed(1));
+    const commitments = Number((dayMins.commitments / 60).toFixed(1));
+    const vitality = Number((dayMins.vitality / 60).toFixed(1));
+    const total = Math.min(8, Number((dsa + commitments + vitality).toFixed(1)));
+    const dayKey = getDayKeyFromISO(dISO);
+    weeklyBars.push({
+      date: dISO,
+      dayLabel: DAY_LABELS[dayKey] || dISO.slice(-2),
+      isToday: offset === 0,
+      dsa,
+      commitments,
+      vitality,
+      total,
+    });
+  }
+
+  return { totalHours, rings, weeklyBars };
+}
+
+export function computeSanctuaryProgress(state, dateISO = todayISO()) {
+  const iso = isValidISO(dateISO) ? dateISO : todayISO();
+  const focusSessions = Array.isArray(state.focusSessions) ? state.focusSessions : [];
+
+  const todayQuestsDone = (state.dailyLogs?.[iso]?.quests || []).filter((q) => q.completed).length;
+  const todayFocusDone = focusSessions.filter((s) => s.date === iso).length;
+  const tendedToday = todayQuestsDone + todayFocusDone;
+
+  let totalQuestsDone = 0;
+  for (const log of Object.values(state.dailyLogs || {})) {
+    totalQuestsDone += (log?.quests || []).filter((q) => q.completed).length;
+  }
+  const totalTended = totalQuestsDone + focusSessions.length;
+
+  let unlockedWorldId = 'seeded_clearing';
+  if (totalTended >= 50) unlockedWorldId = 'sacred_valley';
+  else if (totalTended >= 25) unlockedWorldId = 'terrace_homestead';
+  else if (totalTended >= 10) unlockedWorldId = 'sunlit_grove';
+
+  const overrideId = state.profile?.sanctuaryWorld;
+  const activeWorldId = SANCTUARY_WORLD_MAP[overrideId] ? overrideId : unlockedWorldId;
+  const chapterIndex = Math.max(0, SANCTUARY_WORLDS.findIndex((w) => w.id === activeWorldId));
+  const activeWorld = SANCTUARY_WORLDS[chapterIndex];
+
+  return {
+    activeWorldId,
+    unlockedWorldId,
+    activeWorld,
+    tendedToday,
+    totalTended,
+    chapterIndex,
+    worlds: SANCTUARY_WORLDS,
+  };
+}
+
+export function setSanctuaryWorld(state, worldId) {
+  if (worldId !== null && !SANCTUARY_WORLD_MAP[worldId]) {
+    throw new Error(`Unknown sanctuary world: ${worldId}`);
+  }
+  const next = deepClone(state);
+  next.profile = next.profile || {};
+  next.profile.sanctuaryWorld = worldId;
+  next.profile.updatedAt = new Date().toISOString();
+  return { state: next, world: worldId ? SANCTUARY_WORLD_MAP[worldId] : null };
+}
+
+export function updateReadingSession(state, patch = {}) {
+  const next = deepClone(state);
+  const current = normalizeReadingSession(next.readingSession);
+
+  let title = current.title;
+  if (patch.title !== undefined && String(patch.title).trim()) {
+    title = String(patch.title).trim();
+  }
+
+  let minutesToday = current.minutesToday;
+  if (Number.isFinite(Number(patch.addMinutes))) {
+    minutesToday = Math.max(0, minutesToday + Math.round(Number(patch.addMinutes)));
+  }
+
+  let pageTotal = current.pageTotal;
+  if (Number.isFinite(Number(patch.pageTotal))) {
+    pageTotal = Math.max(1, Math.round(Number(patch.pageTotal)));
+  }
+
+  let pageCurrent = current.pageCurrent;
+  if (Number.isFinite(Number(patch.pageCurrent))) {
+    pageCurrent = Math.round(Number(patch.pageCurrent));
+  }
+  if (Number.isFinite(Number(patch.addPages))) {
+    pageCurrent += Math.round(Number(patch.addPages));
+  }
+  pageCurrent = Math.max(0, Math.min(pageTotal, pageCurrent));
+
+  const articles = [...current.articles];
+  if (patch.addArticle !== undefined && String(patch.addArticle).trim()) {
+    const clean = String(patch.addArticle).trim();
+    if (!articles.includes(clean)) articles.push(clean);
+  }
+
+  next.readingSession = normalizeReadingSession({
+    title,
+    minutesToday,
+    pageCurrent,
+    pageTotal,
+    articles,
+  });
+  next.profile = next.profile || {};
+  next.profile.updatedAt = new Date().toISOString();
+  return { state: next, readingSession: next.readingSession };
+}
+
 /* --------------------------------------------------------------------------
  * Universal questos_patch_v1 & questos_patch_v2 Validation, Apply & Rollback
  * -------------------------------------------------------------------------- */
@@ -3923,6 +4546,7 @@ export function validateAndNormalizeState(raw) {
       theme: raw.profile.theme === 'light' ? 'light' : 'dark',
       soundMuted: Boolean(raw.profile.soundMuted),
       contextMode: CONTEXT_MODE_MAP[raw.profile.contextMode] ? raw.profile.contextMode : 'normal',
+      sanctuaryWorld: SANCTUARY_WORLD_MAP[raw.profile.sanctuaryWorld] ? raw.profile.sanctuaryWorld : null,
       activeWeekParity: raw.profile.activeWeekParity === 'B' ? 'B' : 'A',
       clockShiftMinutes: Math.max(-120, Math.min(120, Number(raw.profile.clockShiftMinutes) || 0)),
       focusMinutesTotal: Math.max(0, Math.round(Number(raw.profile.focusMinutesTotal) || 0)),
@@ -3982,6 +4606,9 @@ export function validateAndNormalizeState(raw) {
   }
   if (Array.isArray(raw.inboxMedia)) {
     next.inboxMedia = deepClone(raw.inboxMedia);
+  }
+  if (raw.readingSession && typeof raw.readingSession === 'object') {
+    next.readingSession = normalizeReadingSession(raw.readingSession);
   }
 
   if (raw.scheduleTemplate?.weekA && raw.scheduleTemplate?.weekB) {
@@ -4067,6 +4694,9 @@ export function mergeStates(localRaw, remoteRaw) {
     mergedShieldCounts[k] = Math.max(Number(mergedShieldCounts[k]) || 0, Number(v) || 0);
   }
   merged.profile.shieldCounts = mergedShieldCounts;
+  merged.profile.sanctuaryWorld = SANCTUARY_WORLD_MAP[primary.profile?.sanctuaryWorld]
+    ? primary.profile.sanctuaryWorld
+    : (SANCTUARY_WORLD_MAP[secondary.profile?.sanctuaryWorld] ? secondary.profile.sanctuaryWorld : null);
   recomputeProfileLevel(merged);
 
   // 2. Pillars (max XP per pillar across all 6 pillars)
@@ -4115,8 +4745,15 @@ export function mergeStates(localRaw, remoteRaw) {
       const completedAt = completed
         ? (tsOf(pQ.completedAt) >= tsOf(sQ.completedAt) ? (pQ.completedAt || sQ.completedAt) : (sQ.completedAt || pQ.completedAt))
         : null;
+      const mergedObjectives = mergeById(pQ.objectives || [], sQ.objectives || [], (pO, sO) => ({
+        ...pO,
+        done: Boolean(pO.done || sO.done),
+        deadline: pO.deadline || sO.deadline || null,
+      }));
       return {
         ...pQ,
+        priority: normalizePriority(pQ.priority || sQ.priority),
+        objectives: mergedObjectives,
         completed,
         completedAt,
         slipped: completed ? false : Boolean(pQ.slipped || sQ.slipped),
@@ -4207,6 +4844,18 @@ export function mergeStates(localRaw, remoteRaw) {
       agentNotes: pM.agentNotes || sM.agentNotes || '',
     };
   }).sort((a, b) => String(b.createdAt || b.date || '').localeCompare(String(a.createdAt || a.date || '')));
+
+  // 7b. Reading Session (newer title/pageTotal, max minutesToday/pageCurrent, union articles)
+  const pRead = normalizeReadingSession(primary.readingSession);
+  const sRead = normalizeReadingSession(secondary.readingSession);
+  const mergedPageTotal = Math.max(1, pRead.pageTotal || sRead.pageTotal);
+  merged.readingSession = normalizeReadingSession({
+    title: pRead.title || sRead.title,
+    minutesToday: Math.max(pRead.minutesToday, sRead.minutesToday),
+    pageCurrent: Math.min(mergedPageTotal, Math.max(pRead.pageCurrent, sRead.pageCurrent)),
+    pageTotal: mergedPageTotal,
+    articles: Array.from(new Set([...(pRead.articles || []), ...(sRead.articles || [])])),
+  });
 
   // 8. Agent Sync history (union, never leak sync tokens)
   const mergedHistory = mergeById(primary.agentSync?.history || [], secondary.agentSync?.history || [])

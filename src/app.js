@@ -1,23 +1,29 @@
 /**
- * QuestOS v3 — Application Controller, Event Wiring & Live Timers ("Calm Unlock")
- * Opal × Are.na × Structured × Bear × Vestaboard × HabitKit
+ * QuestOS v4 — Application Controller, Event Wiring & Living Sanctuary Engine
+ * Golden-Hour Amber × Oxblood × Liquid Glass × Alto's Odyssey Dusk
  */
 
 import { icon } from './icons.js';
 import {
   CONTEXT_MODE_MAP,
   DAY_KEYS,
+  GITA_WISDOM_BUBBLES,
+  QUEST_PRIORITIES,
+  SANCTUARY_WORLDS,
   STOIC_DECK_CARDS,
   STOIC_PROMPTS,
   addCalendarEvent,
   addDaysISO,
   addInboxMediaItem,
   addJournalEntry,
+  addPillarObjective,
   addQuest,
+  addQuestObjective,
   addScheduleSlot,
   applyNaturalCapture,
   applyQuestOSPatch,
   applySpontaneousDetour,
+  buildAntigravitySessionBrief,
   compileAntigravityContextMarkdown,
   createSeedState,
   deleteCalendarEvent,
@@ -29,6 +35,7 @@ import {
   formatWeekdayDate,
   getDailyPhilosophyPrompt,
   getDayKeyFromISO,
+  getVacationFreeBlocks,
   importICSEvents,
   incrementMilestone,
   isDayCleared,
@@ -43,15 +50,19 @@ import {
   resolveInboxMediaItem,
   rollbackLastPatch,
   setContextMode,
+  setQuestPriority,
+  setSanctuaryWorld,
   setWeekParity,
   shiftScheduleClock,
   summarizePatch,
   timeToMinutes,
   todayISO,
   toggleQuest,
+  toggleQuestObjective,
   updateJournalEntry,
   updatePulse,
   updateQuest,
+  updateReadingSession,
   updateScheduleSlot,
   updateSunsetProgress,
   validateQuestOSPatch,
@@ -93,6 +104,7 @@ import {
 } from './audio.js';
 import {
   renderAddEventSheet,
+  renderAddPillarObjectiveSheet,
   renderAddQuestSheet,
   renderAddSlotSheet,
   renderArcsView,
@@ -101,15 +113,16 @@ import {
   renderContextModeSheet,
   renderDetourSheet,
   renderFocusView,
+  renderFreeBlockSlotSheet,
   renderImageUploadSheet,
-  renderJournalView,
+  renderMindsetView,
   renderShutdownSheet,
   renderSlipSheet,
   renderSystemView,
   renderTodayView,
 } from './components.js';
 
-const VALID_TABS = new Set(['today', 'focus', 'journal', 'arcs', 'system']);
+const VALID_TABS = new Set(['today', 'focus', 'mindset', 'arcs', 'system']);
 
 const refDate = todayISO();
 let state = loadLocalState(refDate);
@@ -135,6 +148,11 @@ const cloud = {
 
 const ui = {
   activeTab: 'today',
+  todaySlide: 0,
+  activeObjectiveQuestId: null,
+  activeGitaId: GITA_WISDOM_BUBBLES[0]?.id || 'karma_2_47',
+  openFocusPicker: false,
+  arcsWorldRevealed: false,
   captureDraft: '',
   stoicDeckIndex: 0,
   stoicDeckDraft: {},
@@ -151,26 +169,28 @@ const ui = {
   showPairQR: false,
   pendingImage: null,
   activeSheet: null,
-  // QuestOS v3 Calm Unlock progressive-disclosure drawers (all collapsed by default)
+  // Progressive-disclosure drawers (all collapsed by default)
   openTodayCheckin: false,
   openTodayDeck: false,
   openTodayFullTimeline: false,
   openTodayPaused: false,
   openFocusIos: false,
   openFocusHistory: false,
+  openMindsetReading: false,
+  openMindsetReflections: false,
   openJournalPrompt: false,
   openJournalStructure: false,
   openJournalArchive: false,
   openJournalAffinity: false,
   openJournalMedia: false,
-  openArcsDrawers: { pillars: false, milestones: false, audit: false, ics: false },
+  openArcsDrawers: { more: false },
   systemSection: null,
 };
 
 const focus = {
-  mode: 'pomodoro_25',
-  plannedMin: 25,
-  remainingSec: 25 * 60,
+  mode: 'pomodoro_50',
+  plannedMin: 50,
+  remainingSec: 50 * 60,
   elapsedSec: 0,
   running: false,
   questId: '',
@@ -188,6 +208,11 @@ const breaker = {
   nextAction: '',
   timerId: null,
 };
+
+let activeBgLayer = 'a';
+let activeBgWorldId = 'seeded_clearing';
+let swipeStartX = null;
+let carouselAnimating = false;
 
 function createBlankJournalDraft() {
   return {
@@ -222,6 +247,49 @@ function getShareableBaseUrl() {
     return window.location.href.split('?')[0].split('#')[0];
   }
   return 'https://mohnishbansaliitd-projects.github.io/quest-os/';
+}
+
+function resolveTabBackdropWorld() {
+  if (state.profile?.sanctuaryWorld) return state.profile.sanctuaryWorld;
+  if (ui.activeTab === 'focus') return 'sunlit_grove';
+  if (ui.activeTab === 'arcs') return 'terrace_homestead';
+  return 'seeded_clearing';
+}
+
+function syncSanctuaryBackdrop() {
+  const backdrop = document.getElementById('sanctuary-backdrop');
+  const layerWrap = document.getElementById('sanctuary-layer-wrap');
+  const imgA = document.getElementById('sanctuary-img-a');
+  const imgB = document.getElementById('sanctuary-img-b');
+  if (!backdrop || !imgA || !imgB) return;
+
+  const targetWorldId = resolveTabBackdropWorld();
+  const world = SANCTUARY_WORLDS.find((w) => w.id === targetWorldId) || SANCTUARY_WORLDS[0];
+
+  backdrop.dataset.tab = ui.activeTab;
+  backdrop.dataset.world = world.id;
+
+  const parallaxX = ui.activeTab === 'today' ? -(ui.todaySlide * 14) : 0;
+  const scaleVal = ui.activeTab === 'arcs' && ui.arcsWorldRevealed ? 1 : 1.06;
+  if (layerWrap) {
+    layerWrap.style.transform = `translateX(${parallaxX}px) scale(${scaleVal})`;
+  }
+
+  document.body.classList.toggle('is-world-revealed', ui.activeTab === 'arcs' && ui.arcsWorldRevealed);
+  const returnWrap = document.getElementById('return-world-wrap');
+  if (returnWrap) {
+    returnWrap.hidden = !(ui.activeTab === 'arcs' && ui.arcsWorldRevealed);
+  }
+
+  if (world.id === activeBgWorldId) return;
+
+  const incoming = activeBgLayer === 'a' ? imgB : imgA;
+  const outgoing = activeBgLayer === 'a' ? imgA : imgB;
+  incoming.src = world.image;
+  incoming.classList.add('is-active');
+  outgoing.classList.remove('is-active');
+  activeBgLayer = activeBgLayer === 'a' ? 'b' : 'a';
+  activeBgWorldId = world.id;
 }
 
 async function runCloudSync({ silent = false } = {}) {
@@ -345,7 +413,7 @@ async function copyToClipboard(text, successMsg = 'Copied to clipboard.') {
 }
 
 /* --------------------------------------------------------------------------
- * Chrome & Full Render
+ * Chrome, Theme & Full Render
  * -------------------------------------------------------------------------- */
 
 function applyTheme() {
@@ -353,8 +421,8 @@ function applyTheme() {
   document.documentElement.setAttribute('data-theme', theme);
   const themeBtn = document.getElementById('theme-btn');
   if (themeBtn) {
-    themeBtn.innerHTML = icon(theme === 'dark' ? 'sun' : 'moon', 16);
-    themeBtn.title = theme === 'dark' ? 'Switch to Are.na Paper Light' : 'Switch to Opal Obsidian Dark';
+    themeBtn.innerHTML = icon(theme === 'dark' ? 'sun' : 'moon', 14);
+    themeBtn.title = theme === 'dark' ? 'Switch to Are.na Warm Paper Light' : 'Switch to Living Sanctuary Dark';
   }
 }
 
@@ -366,19 +434,20 @@ function updateTopChrome() {
 
   const activeMode = CONTEXT_MODE_MAP[state.profile?.contextMode] ? state.profile.contextMode : 'normal';
   const modeMeta = CONTEXT_MODE_MAP[activeMode] || CONTEXT_MODE_MAP.normal;
+  const vac = getVacationFreeBlocks(state, refDate);
   const modeBtn = document.getElementById('context-mode-trigger');
   const modeDot = document.getElementById('top-mode-dot');
   const modeLbl = document.getElementById('top-mode-label');
   const modeChev = document.getElementById('top-mode-chevron');
   if (modeBtn) modeBtn.dataset.mode = activeMode;
   if (modeDot) modeDot.dataset.mode = activeMode;
-  if (modeLbl) modeLbl.textContent = modeMeta.shortLabel;
-  if (modeChev) modeChev.innerHTML = icon('chevron-down', 12);
+  if (modeLbl) modeLbl.textContent = activeMode === 'normal' && vac.isVacation ? 'Vacation' : modeMeta.shortLabel;
+  if (modeChev) modeChev.innerHTML = icon('chevron-down', 11);
 
   const syncIcon = document.getElementById('top-sync-icon');
   const syncDot = document.getElementById('top-sync-dot');
   const syncBtn = document.getElementById('top-sync-btn');
-  if (syncIcon) syncIcon.innerHTML = icon('cloud', 16);
+  if (syncIcon) syncIcon.innerHTML = icon('cloud', 14);
   if (syncDot) {
     const st = isSyncConfigured(cloud.config) ? cloud.status : 'local';
     syncDot.className = `sync-status-dot ${
@@ -394,6 +463,12 @@ function updateTopChrome() {
 
   applyTheme();
 
+  // Only show the Today topbar pill on Today so Focus/Mindset/Arcs/System breathe
+  const topbar = document.getElementById('v4-topbar');
+  if (topbar) {
+    topbar.hidden = ui.activeTab !== 'today';
+  }
+
   document.querySelectorAll('#tab-dock .tab-btn').forEach((btn) => {
     const isActive = btn.dataset.tab === ui.activeTab;
     btn.classList.toggle('active', isActive);
@@ -407,22 +482,82 @@ function updateTopChrome() {
 
 function renderView() {
   updateTopChrome();
+  syncSanctuaryBackdrop();
   const root = document.getElementById('view-root');
   if (!root) return;
 
   if (ui.activeTab === 'today') {
     root.innerHTML = renderTodayView({ state, refDate, ui });
+    applyCarouselTransform(false);
   } else if (ui.activeTab === 'focus') {
     root.innerHTML = renderFocusView({ state, refDate, focus, ui });
-  } else if (ui.activeTab === 'journal') {
+  } else if (ui.activeTab === 'mindset') {
     const dailyPrompt = STOIC_PROMPTS[ui.promptIndex % STOIC_PROMPTS.length] || getDailyPhilosophyPrompt(refDate);
-    root.innerHTML = renderJournalView({ state, refDate, ui, dailyPrompt });
+    root.innerHTML = renderMindsetView({ state, refDate, ui, dailyPrompt });
   } else if (ui.activeTab === 'arcs') {
     root.innerHTML = renderArcsView({ state, refDate, ui });
-    if (ui.openArcsDrawers?.ics) bindIcsDragAndDrop();
+    if (ui.openArcsDrawers?.more) bindIcsDragAndDrop();
   } else if (ui.activeTab === 'system') {
     root.innerHTML = renderSystemView({ state, refDate, ui, bridge, cloud });
   }
+}
+
+/* --------------------------------------------------------------------------
+ * Today 3-Card Swipeable Carousel (Lift -> Slide -> Settle + Parallax)
+ * -------------------------------------------------------------------------- */
+
+function getCarouselStepWidth() {
+  const viewport = document.getElementById('today-deck-viewport');
+  const card = document.querySelector('#today-deck-track .v4-carousel-card');
+  if (card && viewport) {
+    const cardW = card.getBoundingClientRect().width;
+    const gap = 12;
+    return cardW + gap;
+  }
+  return 354;
+}
+
+function applyCarouselTransform(withLift = false) {
+  const track = document.getElementById('today-deck-track');
+  if (!track) return;
+  const cards = track.querySelectorAll('.v4-carousel-card');
+  const tabs = document.querySelectorAll('.v4-deck-tab[data-slide]');
+  const slideIdx = Math.max(0, Math.min(2, ui.todaySlide));
+
+  const move = () => {
+    const step = getCarouselStepWidth();
+    track.style.transform = `translateX(${-(slideIdx * step)}px)`;
+    track.dataset.slide = String(slideIdx);
+    cards.forEach((c, i) => {
+      c.classList.remove('is-lifted');
+      c.classList.toggle('is-current', i === slideIdx);
+      c.classList.toggle('is-peek', i !== slideIdx);
+    });
+    tabs.forEach((t) => {
+      const active = Number(t.dataset.slide) === slideIdx;
+      t.classList.toggle('is-active', active);
+      t.setAttribute('aria-selected', String(active));
+    });
+    syncSanctuaryBackdrop();
+    carouselAnimating = false;
+  };
+
+  if (withLift) {
+    carouselAnimating = true;
+    const currentCard = track.querySelector('.v4-carousel-card.is-current');
+    if (currentCard) currentCard.classList.add('is-lifted');
+    setTimeout(move, 95);
+  } else {
+    move();
+  }
+}
+
+function goToTodaySlide(nextIdx) {
+  const clamped = Math.max(0, Math.min(2, Number(nextIdx) || 0));
+  if (clamped === ui.todaySlide || carouselAnimating) return;
+  ui.todaySlide = clamped;
+  playSoftTap(isMuted());
+  applyCarouselTransform(true);
 }
 
 /* --------------------------------------------------------------------------
@@ -459,6 +594,18 @@ function closeSheet() {
  * Focus Sanctuary Live Timer
  * -------------------------------------------------------------------------- */
 
+function ensureDefaultFocusQuest() {
+  const log = ensureDayLog(state, refDate);
+  const openQuests = (log.quests || []).filter((q) => !q.completed && !q.pausedByMode && !q.pausedByWellbeing);
+  if (focus.questId && (log.quests || []).some((q) => q.id === focus.questId)) return;
+  const preferred = openQuests.find((q) => q.priority === 'p1') || openQuests[0] || null;
+  if (preferred) {
+    focus.questId = preferred.id;
+    focus.questTitle = preferred.title;
+    focus.pillar = preferred.pillar || 'academics';
+  }
+}
+
 function stopFocusInterval() {
   if (focus.timerId) {
     clearInterval(focus.timerId);
@@ -487,13 +634,13 @@ function updateFocusLiveDOM() {
   if (clockEl) clockEl.textContent = formatSec(displaySec);
   if (barEl) barEl.style.width = `${pct}%`;
   if (eyebrowEl) {
-    const modeTitle =
-      focus.mode === 'pomodoro_25'
-        ? 'POMODORO · 25 / 5'
-        : focus.mode === 'pomodoro_50'
-          ? 'DEEP WORK · 50 / 10'
-          : 'NON-LINEAR FLOW · STOPWATCH';
-    eyebrowEl.textContent = `${modeTitle} · ${focus.running ? 'IN SESSION' : focus.elapsedSec > 0 ? 'PAUSED' : 'STANDBY'}`;
+    eyebrowEl.textContent = focus.running
+      ? 'DEEP SANCTUARY · ACTIVE'
+      : focus.elapsedSec > 0
+        ? 'DEEP SANCTUARY · PAUSED'
+        : focus.mode === 'flow'
+          ? 'NON-LINEAR FLOW · STANDBY'
+          : 'DEEP SANCTUARY · STANDBY';
   }
 }
 
@@ -627,7 +774,7 @@ function toggleBreakerPacer() {
  * -------------------------------------------------------------------------- */
 
 function syncJournalDraftFromDOM() {
-  if (ui.activeTab !== 'journal') return;
+  if (ui.activeTab !== 'mindset' || !ui.openMindsetReflections) return;
   const getVal = (id) => document.getElementById(id)?.value;
   const title = getVal('journal-title');
   if (title !== undefined) ui.journalDraft.title = title;
@@ -678,19 +825,72 @@ function bindIcsDragAndDrop() {
  * Click / Submit / Input Delegation
  * -------------------------------------------------------------------------- */
 
-async function handleAction(action, target, event) {
+async function handleAction(action, target) {
   switch (action) {
     case 'switch-tab': {
-      const next = target.dataset.tab;
+      const next = target.dataset.tab === 'journal' ? 'mindset' : target.dataset.tab;
       if (VALID_TABS.has(next)) {
         syncJournalDraftFromDOM();
         ui.activeTab = next;
+        ui.openFocusPicker = false;
+        if (next !== 'arcs') ui.arcsWorldRevealed = false;
         playSoftTap(isMuted());
         renderView();
       }
       break;
     }
 
+    /* Today Carousel */
+    case 'carousel-go': {
+      goToTodaySlide(Number(target.dataset.slide));
+      break;
+    }
+    case 'carousel-prev': {
+      goToTodaySlide(ui.todaySlide - 1);
+      break;
+    }
+    case 'carousel-next': {
+      goToTodaySlide(ui.todaySlide + 1);
+      break;
+    }
+
+    case 'open-free-block-slot': {
+      const startTime = target.dataset.start || '11:30';
+      const endTime = target.dataset.end || '14:00';
+      const durationMin = Number(target.dataset.dur) || 60;
+      const log = ensureDayLog(state, refDate);
+      const openQuests = (log.quests || []).filter((q) => !q.completed && !q.pausedByMode && !q.pausedByWellbeing);
+      openSheet('free-block', renderFreeBlockSlotSheet({ startTime, endTime, durationMin }, openQuests));
+      break;
+    }
+
+    case 'cycle-quest-priority': {
+      const qId = target.dataset.questId;
+      const log = ensureDayLog(state, refDate);
+      const q = (log.quests || []).find((item) => item.id === qId);
+      if (!q) break;
+      const curIdx = Math.max(0, QUEST_PRIORITIES.indexOf(String(q.priority || 'p2').toLowerCase()));
+      const nextPriority = QUEST_PRIORITIES[(curIdx + 1) % QUEST_PRIORITIES.length];
+      commitState(setQuestPriority(state, refDate, qId, nextPriority));
+      playSoftTap(isMuted());
+      persist({ syncRemote: true });
+      renderView();
+      showToast(`Priority set to ${nextPriority.toUpperCase()}.`);
+      break;
+    }
+
+    case 'toggle-objective': {
+      const qId = target.dataset.questId;
+      const objId = target.dataset.objectiveId;
+      if (!qId || !objId) break;
+      commitState(toggleQuestObjective(state, refDate, qId, objId));
+      playSoftTap(isMuted());
+      persist({ syncRemote: true });
+      renderView();
+      break;
+    }
+
+    /* Context Mode */
     case 'open-context-mode': {
       playSoftTap(isMuted());
       openSheet('context-mode', renderContextModeSheet(state, refDate));
@@ -728,6 +928,8 @@ async function handleAction(action, target, event) {
           todayPaused: 'openTodayPaused',
           focusIos: 'openFocusIos',
           focusHistory: 'openFocusHistory',
+          mindsetReading: 'openMindsetReading',
+          mindsetReflections: 'openMindsetReflections',
           journalPrompt: 'openJournalPrompt',
           journalStructure: 'openJournalStructure',
           journalArchive: 'openJournalArchive',
@@ -764,7 +966,7 @@ async function handleAction(action, target, event) {
       playSoftTap(isMuted());
       persist();
       renderView();
-      showToast(state.profile.theme === 'light' ? 'Are.na Paper Light active.' : 'Opal Obsidian Dark active.');
+      showToast(state.profile.theme === 'light' ? 'Are.na Warm Paper Light active.' : 'Living Sanctuary Dark active.');
       break;
     }
 
@@ -815,8 +1017,9 @@ async function handleAction(action, target, event) {
       if (qId && startTime) {
         commitState(updateQuest(state, refDate, qId, { scheduledStart: startTime }));
         persist({ syncRemote: true });
+        if (target.dataset.closeSheet === 'true') closeSheet();
         renderView();
-        showToast(`Placed "${qTitle}" into ${startTime} campus gap.`);
+        showToast(`Placed "${qTitle}" into ${startTime} window.`);
       }
       break;
     }
@@ -867,9 +1070,12 @@ async function handleAction(action, target, event) {
         focus.questId = q.id;
         focus.questTitle = q.title;
         focus.pillar = q.pillar || 'academics';
+        ui.activeObjectiveQuestId = q.id;
         ui.activeTab = 'focus';
+        ui.openFocusPicker = false;
         playSoftTap(isMuted());
         renderView();
+        window.scrollTo({ top: 0, behavior: 'instant' });
       }
       break;
     }
@@ -896,11 +1102,13 @@ async function handleAction(action, target, event) {
           addQuest(state, tomorrow, {
             title: q.title,
             tier: q.tier,
+            priority: q.priority,
             pillar: q.pillar,
             xp: q.xp,
             timeSlot: q.timeSlot,
             durationMin: q.durationMin,
             tags: q.tags,
+            objectives: q.objectives,
           })
         );
         showToast('Deferred cleanly to tomorrow.');
@@ -1062,7 +1270,79 @@ async function handleAction(action, target, event) {
       break;
     }
 
-    /* Journal Actions */
+    case 'toggle-focus-picker': {
+      ui.openFocusPicker = !ui.openFocusPicker;
+      playSoftTap(isMuted());
+      renderView();
+      break;
+    }
+
+    case 'pick-focus-quest': {
+      const qId = target.dataset.questId || '';
+      const log = ensureDayLog(state, refDate);
+      const q = qId ? (log.quests || []).find((item) => item.id === qId) : null;
+      focus.questId = q ? q.id : '';
+      focus.questTitle = q ? q.title : '';
+      focus.pillar = q ? q.pillar : 'academics';
+      if (q) ui.activeObjectiveQuestId = q.id;
+      ui.openFocusPicker = false;
+      playSoftTap(isMuted());
+      renderView();
+      break;
+    }
+
+    /* Mindset & Living Sanctuary Actions */
+    case 'set-sanctuary-world': {
+      const worldId = target.dataset.worldId;
+      if (!worldId) break;
+      commitState(setSanctuaryWorld(state, worldId));
+      playSoftTap(isMuted());
+      persist({ syncRemote: true });
+      renderView();
+      const found = SANCTUARY_WORLDS.find((w) => w.id === worldId);
+      if (found) showToast(`Sanctuary set to ${found.title}.`);
+      break;
+    }
+
+    case 'select-gita': {
+      const gId = target.dataset.gitaId;
+      if (gId) {
+        ui.activeGitaId = gId;
+        playSoftTap(isMuted());
+        renderView();
+      }
+      break;
+    }
+
+    case 'reading-add-min': {
+      const cur = Number(state.readingSession?.minutesToday) || 0;
+      commitState(updateReadingSession(state, { minutesToday: cur + 15 }));
+      playSoftTap(isMuted());
+      persist({ syncRemote: true });
+      renderView();
+      showToast('+15m reading logged.');
+      break;
+    }
+
+    case 'reading-add-page': {
+      const cur = Number(state.readingSession?.pageCurrent) || 0;
+      const tot = Number(state.readingSession?.pageTotal) || 192;
+      commitState(updateReadingSession(state, { pageCurrent: Math.min(tot, cur + 10) }));
+      playSoftTap(isMuted());
+      persist({ syncRemote: true });
+      renderView();
+      showToast('+10 pages logged.');
+      break;
+    }
+
+    case 'start-antigravity-session': {
+      const brief = buildAntigravitySessionBrief(state, refDate);
+      playFocusBell(isMuted());
+      await copyToClipboard(brief, 'Antigravity session brief copied — paste into chat.');
+      break;
+    }
+
+    /* Journal Actions (nested inside Mindset Reflections drawer) */
     case 'cycle-prompt': {
       syncJournalDraftFromDOM();
       ui.promptIndex = (ui.promptIndex + 1) % STOIC_PROMPTS.length;
@@ -1165,6 +1445,19 @@ async function handleAction(action, target, event) {
     }
 
     /* Arcs Actions */
+    case 'toggle-view-world': {
+      ui.arcsWorldRevealed = !ui.arcsWorldRevealed;
+      playSoftTap(isMuted());
+      renderView();
+      break;
+    }
+
+    case 'open-add-pillar-objective': {
+      const pillarId = target.dataset.pillar || 'academics';
+      openSheet('add-pillar-objective', renderAddPillarObjectiveSheet(pillarId));
+      break;
+    }
+
     case 'bump-sunset': {
       const sunsetId = target.dataset.sunsetId;
       const sun = (state.sunsets || []).find((s) => s.id === sunsetId);
@@ -1433,7 +1726,7 @@ async function handleAction(action, target, event) {
       state = createSeedState(refDate);
       persist({ syncRemote: true });
       renderView();
-      showToast('Reset to QuestOS v2 seed data.');
+      showToast('Reset to QuestOS v4 seed data.');
       break;
     }
 
@@ -1451,7 +1744,8 @@ async function handleAction(action, target, event) {
 
     case 'shutdown-go-journal': {
       closeSheet();
-      ui.activeTab = 'journal';
+      ui.activeTab = 'mindset';
+      ui.openMindsetReflections = true;
       renderView();
       break;
     }
@@ -1555,13 +1849,34 @@ function applyPatchFromText(raw, closeAfter = false) {
  * -------------------------------------------------------------------------- */
 
 function initEventListeners() {
-  // Rauno Flashlight pointer-tracking (--mx, --my) on .flashlight-tab
+  // Rauno Flashlight pointer-tracking (--mx, --my)
   document.addEventListener('pointermove', (e) => {
     const tab = e.target?.closest?.('.flashlight-tab');
     if (!tab) return;
     const rect = tab.getBoundingClientRect();
     tab.style.setProperty('--mx', `${Math.round(e.clientX - rect.left)}px`);
     tab.style.setProperty('--my', `${Math.round(e.clientY - rect.top)}px`);
+  });
+
+  // Pointer swipe on Today carousel
+  document.addEventListener('pointerdown', (e) => {
+    const vp = e.target?.closest?.('#today-deck-viewport');
+    if (!vp) return;
+    swipeStartX = e.clientX;
+  });
+
+  document.addEventListener('pointerup', (e) => {
+    if (swipeStartX === null) return;
+    const dx = e.clientX - swipeStartX;
+    swipeStartX = null;
+    if (ui.activeTab !== 'today') return;
+    if (dx < -42) goToTodaySlide(ui.todaySlide + 1);
+    else if (dx > 42) goToTodaySlide(ui.todaySlide - 1);
+  });
+
+  // Resize keeps carousel centered
+  window.addEventListener('resize', () => {
+    if (ui.activeTab === 'today') applyCarouselTransform(false);
   });
 
   // Top bar buttons
@@ -1589,7 +1904,7 @@ function initEventListeners() {
     persist();
     updateTopChrome();
     if (ui.activeTab === 'system' && ui.systemSection === 'kit') renderView();
-    showToast(state.profile.theme === 'light' ? 'Are.na Paper Light active.' : 'Opal Obsidian Dark active.');
+    showToast(state.profile.theme === 'light' ? 'Are.na Warm Paper Light active.' : 'Living Sanctuary Dark active.');
   });
 
   // 5-Tab Liquid Glass Dock
@@ -1599,28 +1914,44 @@ function initEventListeners() {
     if (ui.activeTab === btn.dataset.tab) return;
     syncJournalDraftFromDOM();
     ui.activeTab = btn.dataset.tab;
+    ui.openFocusPicker = false;
+    if (ui.activeTab !== 'arcs') ui.arcsWorldRevealed = false;
     playSoftTap(isMuted());
     renderView();
     window.scrollTo({ top: 0, behavior: 'instant' });
   });
 
-  // Sheet close button & backdrop click
+  // Sheet close & escape
   document.getElementById('sheet-close')?.addEventListener('click', closeSheet);
   document.getElementById('sheet-backdrop')?.addEventListener('click', (e) => {
     if (e.target.id === 'sheet-backdrop') closeSheet();
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && ui.activeSheet) closeSheet();
+    if (e.key === 'Escape') {
+      if (ui.activeSheet) closeSheet();
+      else if (ui.openFocusPicker) {
+        ui.openFocusPicker = false;
+        renderView();
+      } else if (ui.arcsWorldRevealed) {
+        ui.arcsWorldRevealed = false;
+        renderView();
+      }
+    }
   });
 
-  // Delegated data-action clicks across view-root, sticky-cta-wrap, and sheet
+  // Delegated data-action clicks
   document.addEventListener('click', (e) => {
+    // Close Focus picker if clicking outside
+    if (ui.openFocusPicker && !e.target.closest('.v4-picker-wrap')) {
+      ui.openFocusPicker = false;
+      renderView();
+    }
     const el = e.target.closest('[data-action]');
     if (!el) return;
-    handleAction(el.dataset.action, el, e);
+    handleAction(el.dataset.action, el);
   });
 
-  // Live input handlers (Quick Capture preview + Focus Quest select + Deck draft)
+  // Live input handlers
   document.addEventListener('input', (e) => {
     const target = e.target;
     if (target.id === 'capture-input') {
@@ -1634,25 +1965,63 @@ function initEventListeners() {
     }
   });
 
-  document.addEventListener('change', (e) => {
-    const target = e.target;
-    if (target.id === 'focus-quest-select') {
-      const qId = target.value;
-      const log = ensureDayLog(state, refDate);
-      const q = (log.quests || []).find((item) => item.id === qId);
-      focus.questId = q ? q.id : '';
-      focus.questTitle = q ? q.title : '';
-      focus.pillar = q ? q.pillar : 'academics';
-      const sub = document.getElementById('focus-substatus');
-      if (sub) sub.textContent = focus.questTitle || 'Single-threaded focus. Leave notifications outside the room.';
-    }
-  });
-
   // Delegated form submissions
   document.addEventListener('submit', async (e) => {
     const form = e.target;
     if (!form || !form.id) return;
     e.preventDefault();
+
+    if (form.id === 'today-add-objective-form' || form.id === 'focus-add-objective-form') {
+      const qId = form.dataset.questId;
+      const input = form.querySelector('input');
+      const title = (input?.value || '').trim();
+      if (!qId || !title) return;
+      commitState(addQuestObjective(state, refDate, qId, { title }));
+      playSoftTap(isMuted());
+      persist({ syncRemote: true });
+      renderView();
+      showToast(`Added objective: ${title}.`);
+      return;
+    }
+
+    if (form.id === 'add-pillar-objective-form') {
+      const pillarId = form.dataset.pillar || 'academics';
+      const title = document.getElementById('po-title')?.value?.trim();
+      const deadline = document.getElementById('po-deadline')?.value || null;
+      if (!title) return;
+      commitState(addPillarObjective(state, refDate, pillarId, { title, deadline }));
+      playQuestComplete(isMuted());
+      persist({ syncRemote: true });
+      closeSheet();
+      renderView();
+      showToast(`Objective added to ${pillarId}.`);
+      return;
+    }
+
+    if (form.id === 'reading-edit-form') {
+      const title = document.getElementById('reading-title-input')?.value?.trim();
+      const pageTotal = Number(document.getElementById('reading-page-total')?.value) || 192;
+      if (title) {
+        commitState(updateReadingSession(state, { title, pageTotal }));
+        persist({ syncRemote: true });
+        renderView();
+        showToast('Reading session updated.');
+      }
+      return;
+    }
+
+    if (form.id === 'reading-article-form') {
+      const input = document.getElementById('reading-article-input');
+      const article = (input?.value || '').trim();
+      if (!article) return;
+      const existing = Array.isArray(state.readingSession?.articles) ? state.readingSession.articles : [];
+      commitState(updateReadingSession(state, { articles: [...existing, article] }));
+      playSoftTap(isMuted());
+      persist({ syncRemote: true });
+      renderView();
+      showToast('Article added.');
+      return;
+    }
 
     if (form.id === 'quick-capture-form') {
       const input = document.getElementById('capture-input');
@@ -1664,9 +2033,7 @@ function initEventListeners() {
       persist({ syncRemote: true });
       renderView();
       if (res?.parsed?.kind === 'event' && res.created) {
-        const remDays = Number(res.created.remindDaysBefore) || 0;
-        const remText = remDays > 0 ? ` (remind ${remDays}d before)` : '';
-        showToast(`Event scheduled: ${res.created.title}${remText}.`);
+        showToast(`Event scheduled: ${res.created.title}.`);
       } else if (res?.created) {
         showToast(`Captured quest: ${res.created.title}.`);
       }
@@ -1677,7 +2044,7 @@ function initEventListeners() {
       syncJournalDraftFromDOM();
       const d = ui.journalDraft;
       if (!d.body.trim() && !d.title.trim()) {
-        showToast('Write a line in your brain dump or title first.');
+        showToast('Write a line in your reflection or title first.');
         return;
       }
       const minorChanges = [d.changeOne, d.changeTwo].map((s) => String(s || '').trim()).filter(Boolean);
@@ -1693,11 +2060,11 @@ function initEventListeners() {
       };
       if (d.id) {
         commitState(updateJournalEntry(state, d.id, payload));
-        showToast('Journal entry updated.');
+        showToast('Reflection updated.');
       } else {
         commitState(addJournalEntry(state, payload));
         ui.journalDraft = createBlankJournalDraft();
-        showToast('Journal entry saved locally.');
+        showToast('Reflection saved locally.');
       }
       playQuestComplete(isMuted());
       persist({ syncRemote: true });
@@ -1724,11 +2091,14 @@ function initEventListeners() {
     if (form.id === 'add-quest-form') {
       const title = document.getElementById('aq-title')?.value?.trim();
       if (!title) return;
+      const priority = document.getElementById('aq-priority')?.value || 'p1';
+      const tier = priority === 'p3' ? 'vitality' : priority === 'p2' ? 'side' : 'main';
       commitState(
         addQuest(state, refDate, {
           title,
           pillar: document.getElementById('aq-pillar')?.value || 'academics',
-          tier: document.getElementById('aq-tier')?.value || 'main',
+          priority,
+          tier,
           durationMin: Number(document.getElementById('aq-dur')?.value) || 45,
           timeSlot: document.getElementById('aq-slot')?.value || 'morning_lhc',
         })
@@ -1879,10 +2249,12 @@ function initEventListeners() {
 
 function initStaticChromeIcons() {
   document.querySelectorAll('#tab-dock .tab-icon[data-icon]').forEach((el) => {
-    el.innerHTML = icon(el.dataset.icon, 18);
+    el.innerHTML = icon(el.dataset.icon, 19);
   });
   const closeBtn = document.getElementById('sheet-close');
   if (closeBtn) closeBtn.innerHTML = icon('x', 16);
+  const returnIcon = document.getElementById('return-world-icon');
+  if (returnIcon) returnIcon.innerHTML = icon('chevron-left', 15);
 }
 
 function handleStartupUrlParams() {
@@ -1900,7 +2272,6 @@ function handleStartupUrlParams() {
       });
       cloud.config = getSyncConfig();
       cloud.status = 'syncing';
-      // Scrub ?pair= and #pair= token immediately from browser address bar
       url.searchParams.delete('pair');
       if (url.hash && url.hash.includes('pair=')) {
         url.hash = '';
@@ -1927,9 +2298,8 @@ function handleStartupUrlParams() {
       }, 250);
     }
     const hashTab = (window.location.hash || '').replace('#', '').toLowerCase();
-    if (VALID_TABS.has(hashTab)) {
-      ui.activeTab = hashTab;
-    }
+    if (hashTab === 'journal') ui.activeTab = 'mindset';
+    else if (VALID_TABS.has(hashTab)) ui.activeTab = hashTab;
   } catch {
     // Ignore non-standard URL environments
   }
@@ -1955,6 +2325,7 @@ function registerServiceWorker() {
   }
 }
 
+ensureDefaultFocusQuest();
 initStaticChromeIcons();
 handleStartupUrlParams();
 initEventListeners();

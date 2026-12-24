@@ -201,3 +201,36 @@ Inspired by Money OS v6 Calm Unlock: frameless editorial breathing room on the p
 - **Journal (`renderJournalView`):** Single clean Bear blank page (`.bear-page`) with collapsible `Prompt ▾` and `+ Structure ▾` (Minor Changes, Dichotomy of Control, Philosophy Lenses) inside the page; collapses Entries, Lens Affinity, and Agentic Image Inbox into `.calm-drawer-card` rows underneath.
 - **Arcs (`renderArcsView`):** Keeps Vestaboard split-flap sunsets and the 90-day HabitKit OLED heatmap + momentum hairline visible as minimal infographics; collapses 6-Pillar Balance (with mini 6-segment color bar preview), Weekly Milestones, Arc Audit & Guardrails, and `.ics` Import into 4 `.calm-drawer-card` rows.
 - **System (`renderSystemView`):** Quiet 4-row accordion menu (`.calm-menu`) with all panels collapsed by default: `Cloud Sync & Pairing`, `Timetable & Events`, `Antigravity & MCP Bridge`, and `iOS Kit, Preferences & Vault` (Sound Chimes & Theme toggles, Scriptable widget, Shortcuts, Backup/Restore).
+
+---
+
+## 7. QuestOS v4 — "Living Sanctuary"
+
+Alto's Odyssey × Studio Ghibli dusk sanctuary backdrop paired with ultra-translucent Apple Liquid Glass, Golden-Hour Amber + Oxblood palette, and editorial `Instrument Serif` + `Geist` + `Geist Mono` typography.
+
+### Typography (100% Offline SIL OFL WOFF2 — ZERO Pixel Fonts)
+- `Instrument Serif` (`./fonts/InstrumentSerif-Regular.woff2`, `./fonts/InstrumentSerif-Italic.woff2`) with `'Georgia', 'Palatino', serif` fallback — used for italic state accents (*Solstice*, *Growth*, *Quiet*) and Bhagavad Gita verse essences.
+- `Geist` (`./fonts/Geist-Variable.woff2`) — primary UI copy, hero readiness display, Focus countdown (`tabular-nums`), and quest titles.
+- `Geist Mono` (`./fonts/GeistMono-Variable.woff2`) — uppercase HUD eyebrows, dates, priority tags, split-flap countdown chips, and code blocks.
+- **Zero `Silkscreen` or `Departure Mono`** anywhere in active UI, stylesheets, HTML preloads, or Service Worker precache.
+
+### Dual-Polarity Golden-Hour Amber + Oxblood Palette
+| Role | Dark (`#08090C` default) | Light (`#F8F7F4` Are.na Warm Paper) |
+|---|---|---|
+| P1 / DSA / Primary | `#E8B45F` / `#F2C97D` Golden-Hour Amber | `#8A4E12` Rich Burnt Amber |
+| P2 / Commitments / SOS | `#E27B74` Rose-Crimson on `rgba(126,29,34,0.24)` | `#7E1D22` Deep Oxblood Red |
+| P3 / Vitality / Gym | `#E8E3D5` Warm Ivory | `#1D1E22` Obsidian Charcoal |
+| Glass Surfaces | `rgba(255,255,255,0.045)` / `blur(26px) saturate(165%)` + `1px` specular rim | `rgba(255,255,255,0.58)` / `blur(26px) saturate(165%)` + white rim |
+| QR Code Frame (`.qr-frame`) | Strictly `#FFFFFF !important` | Strictly `#FFFFFF !important` |
+
+### Full-Bleed Blurred Living Sanctuary Backdrop (`#sanctuary-backdrop`)
+- 4 bespoke 9:16 progressive JPEG illustrations (`780×1688`, `< 150 KB` each) under `./assets/worlds/`: `seeded_clearing.jpg`, `sunlit_grove.jpg`, `terrace_homestead.jpg`, `sacred_valley.jpg`.
+- Dual `<img>` crossfade layer wrapped in `.sanctuary-layer-wrap` with `filter: blur(9px)`, dusk/paper `.sanctuary-scrim`, and subtle horizontal parallax (`translateX(-slide * 14px) scale(1.06)`) when swiping Today's carousel.
+- On **Arcs**, toggling **`View World`** sets `body.is-world-revealed`, animating blur to `0px`, dimming the scrim, fading `.ui-fade` chrome to `0`, and revealing the floating `Return to Arcs` pill.
+
+### Screen Architecture (`Today | Focus | Mindset | Arcs | System`)
+1. **Today:** Floating topbar pill (`THU · 24 DEC`, Vacation/Mode pill, Cloud Sync icon + dot, `SOS`, Theme toggle), Hero (`Sharp · 100%` + italic *Solstice* + `Peak` pill + `No classes until Jan 4` + `<World> · N tended today` Check-In drawer whisper), **3-Card Swipeable Floating Glass Carousel** (`Up Next` Free Block spotlight, `Quests` priority-ordered `P1 -> P2 -> P3` with cycleable priority pill + double-bezel `Start`, `Objectives` interactive checklist + inline `+ Objective`), and compact **`Speed Nightly Shutdown`** pill.
+2. **Focus:** Opal sanctuary (`25/5 | 50/10 | Flow`, giant `Geist` countdown, `2px` amber hairline, double-bezel `Start / Pause`), breathing `.v4-solar-orb` halo over blurred `Sunlit Grove`, **custom frosted-glass in-app Quest Picker** (zero native `<select>`), live interactive Objectives checklist, `URGES RESISTED` pill, and collapsed `iOS Focus Shortcuts` & `Recent Sessions` drawers.
+3. **Mindset:** **4-World Realm Switcher** (`Clearing | Grove | Homestead | Valley`) persisting via `setSanctuaryWorld`, **Bhagavad Gita Wisdom Constellation** (6 floating frosted bubbles illuminating an *Instrument Serif* reading card with practical understanding & Strength Action), compact **Reading Session** card (`+15m`, `+10p`, editable title & articles), prominent **`Start Antigravity Session`** CTA (copies live `buildAntigravitySessionBrief`), and collapsed **`Past Reflections & GDocs Sync`** drawer retaining 100% of Bear journaling, archive, lens affinity, and agentic image inbox features.
+4. **Arcs:** Header `Arcs` *Growth* + `View World` eye pill + `Xh TOTAL`, **Apple Watch Concentric Activity Rings** (`Academics & DSA`, `Commitments`, `Vitality / Gym`), clearly labeled **`HOURS DEVOTED`** stacked bar graph (`8h / 4h / 0h` Y-axis ticks & dashed gridlines), 3 Priority Objective cards with `+ Add Objective`, single-line Vestaboard **`SUNSETS`** split-flap strip, and collapsed `Milestones, Guardrails & .ics Import` drawer.
+5. **System:** Quiet 4-row translucent glass accordion menu (`Cloud Sync & Pairing`, `Schedule & Free Blocks`, `Antigravity & MCP Bridge`, `iOS Kit, Preferences & Vault`) preserving 100% of Cloud Sync, QR pairing, Timetable, MCP/Patch, Scriptable, Sound/Theme, and Backup/Restore.
