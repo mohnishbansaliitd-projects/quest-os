@@ -163,6 +163,7 @@ const ui = {
   arcsWorldRevealed: false,
   worldViewMode: '3d', // 'depth' | '3d'
   activeWorldZone: 'overview',
+  treePreviewStage: null,
   sidePanelCollapsed: false,
   mobileWorldOpen: false,
   captureDraft: '',
@@ -289,6 +290,10 @@ function getSanctuaryMetrics() {
     chickenCount: farm.chickenCount,
     familyLevel: farm.familyLevel,
     hearthWarmth: farm.familyLovePct,
+    treeStage: farm.treeGrowth?.stage ?? 1,
+    treePoints: farm.treeGrowth?.points ?? 0,
+    treeStageProgress: farm.treeGrowth?.stageProgressPct ?? 0,
+    treePreviewStage: ui.treePreviewStage,
   };
 }
 
@@ -1093,8 +1098,26 @@ async function handleAction(action, target) {
     case 'world-focus-zone': {
       const nextZone = target.dataset.zone || 'overview';
       ui.activeWorldZone = nextZone;
+      if (nextZone !== 'tree') {
+        ui.treePreviewStage = null;
+        if (sanctuary3D && typeof sanctuary3D.setTreePreviewStage === 'function') {
+          sanctuary3D.setTreePreviewStage(null);
+        }
+      }
       playSoftTap(isMuted());
       if (sanctuary3D) sanctuary3D.focusZone(nextZone);
+      renderWorldHud();
+      break;
+    }
+
+    case 'world-preview-tree-stage': {
+      const raw = target.dataset.stage || 'live';
+      const nextStage = raw === 'live' ? null : Math.max(1, Math.min(5, Number(raw) || 1));
+      ui.treePreviewStage = nextStage;
+      playSoftTap(isMuted());
+      if (sanctuary3D && typeof sanctuary3D.setTreePreviewStage === 'function') {
+        sanctuary3D.setTreePreviewStage(nextStage);
+      }
       renderWorldHud();
       break;
     }

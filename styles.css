@@ -7271,6 +7271,46 @@ body.is-world-revealed .sanctuary-backdrop.has-depth-webgl .sanctuary-scrim {
 .wi-ring-pill.is-commitments { color: var(--crimson); }
 .wi-ring-pill.is-vitality { color: var(--ivory); }
 
+.wi-growth-rules {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.wi-growth-rule {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  color: var(--ink-secondary);
+  border: 1px solid var(--border);
+  background: var(--pill-bg);
+}
+.wi-stage-strip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+}
+:root[data-theme="light"] .wi-stage-strip { background: rgba(29, 30, 34, 0.05); }
+.wi-stage-btn {
+  flex: 1;
+  min-width: 28px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.wi-stage-btn.is-active {
+  background: var(--amber);
+  color: #141214;
+}
+
 .wi-quote {
   font-family: var(--font-editorial);
   font-style: italic;

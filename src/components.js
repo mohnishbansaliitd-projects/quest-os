@@ -2546,8 +2546,8 @@ export function renderWorldHudHTML({ state, refDate, focus, ui, isDesktop }) {
     inspectorHtml = `<article class="world-inspector-card" aria-label="Animal Barn Shed">
       <div class="wi-head">
         <div>
-          <span class="wi-eyebrow is-feed">ANIMAL BARN &amp; PADDOCK</span>
-          <h3 class="wi-title">Horses, Chickens &amp; Herd</h3>
+          <span class="wi-eyebrow is-feed">ANIMAL BARN &amp; PASTURE</span>
+          <h3 class="wi-title">Horses, Dogs, Cats &amp; Herd</h3>
         </div>
         <button type="button" class="wi-close" data-action="world-focus-zone" data-zone="overview" aria-label="Close barn view">${icon('x', 14)}</button>
       </div>
@@ -2599,13 +2599,50 @@ export function renderWorldHudHTML({ state, refDate, focus, ui, isDesktop }) {
     </article>`;
   } else if (zone === 'tree') {
     const p1Obj = openObjectives[0] || null;
+    const tg = farm.treeGrowth || {
+      stage: 1,
+      stageName: 'Seedling',
+      points: 0,
+      nextStageName: 'Sapling',
+      nextStagePoints: 40,
+      pointsToNext: 40,
+      stageProgressPct: 0,
+      stages: [1, 2, 3, 4, 5].map((n) => ({ stage: n, name: `Stage ${n}` })),
+      growthRules: [
+        { id: 'focus', label: '+15 Study' },
+        { id: 'quest', label: '+10 Quest' },
+        { id: 'water', label: '+12 Water' },
+        { id: 'read', label: '+10 Read' },
+      ],
+    };
+    const previewStage = Number(ui.treePreviewStage) || null;
+    const shownStage = previewStage || tg.stage;
+    const shownMeta = (tg.stages || []).find((s) => s.stage === shownStage) || { name: tg.stageName };
+    const eyebrowText = previewStage
+      ? `PREVIEWING STAGE ${previewStage} OF 5`
+      : `SANCTUARY TREE · STAGE ${tg.stage} OF 5`;
+    const meterRight = tg.nextStagePoints
+      ? `${tg.points} / ${tg.nextStagePoints} pts to ${tg.nextStageName}`
+      : `${tg.points} pts · Max Stage`;
     inspectorHtml = `<article class="world-inspector-card" aria-label="Great Sanctuary Tree">
       <div class="wi-head">
         <div>
-          <span class="wi-eyebrow is-feed">GREAT SANCTUARY TREE</span>
-          <h3 class="wi-title">Arcs &amp; Mastery (${ringData.totalHours}h)</h3>
+          <span class="wi-eyebrow is-feed">${esc(eyebrowText)}</span>
+          <h3 class="wi-title">${esc(shownMeta.name)} (${ringData.totalHours}h)</h3>
         </div>
         <button type="button" class="wi-close" data-action="world-focus-zone" data-zone="overview" aria-label="Close tree view">${icon('x', 14)}</button>
+      </div>
+      <div class="wi-meter-row">
+        <span class="wi-meter-label">${previewStage ? `Live: ${esc(tg.stageName)} (Stage ${tg.stage})` : 'Growth Progress'}</span>
+        <span class="wi-meter-val tabular">${esc(meterRight)}</span>
+      </div>
+      <div class="wi-meter"><div class="wi-meter-fill is-feed" style="width:${tg.stageProgressPct}%"></div></div>
+      <div class="wi-growth-rules" aria-label="How the tree grows">
+        ${(tg.growthRules || []).map((gr) => `<span class="wi-growth-rule">${esc(gr.label)}</span>`).join('')}
+      </div>
+      <div class="wi-stage-strip" role="group" aria-label="Preview tree growth stages">
+        <button type="button" class="wi-stage-btn${!previewStage ? ' is-active' : ''}" data-action="world-preview-tree-stage" data-stage="live">Live</button>
+        ${[1, 2, 3, 4, 5].map((st) => `<button type="button" class="wi-stage-btn${previewStage === st ? ' is-active' : ''}" data-action="world-preview-tree-stage" data-stage="${st}" title="Preview Stage ${st}">${st}</button>`).join('')}
       </div>
       <div class="wi-ring-pills">
         ${(ringData.rings || []).map((r) => `<span class="wi-ring-pill is-${esc(r.id)} tabular">${esc(r.shortLabel)} ${r.pct}%</span>`).join('')}

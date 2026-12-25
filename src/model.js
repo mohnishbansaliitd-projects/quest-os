@@ -4221,10 +4221,74 @@ export function updateReadingSession(state, patch = {}) {
  * v5 Farmhouse Sanctuary Care Loop (Water Crops, Feed Barn, Family Hearth)
  * -------------------------------------------------------------------------- */
 
+export const TREE_GROWTH_STAGES = [
+  { stage: 1, name: 'Seedling', minPoints: 0, maxPoints: 39, nextPoints: 40, desc: 'Fresh green shoot in stone ring' },
+  { stage: 2, name: 'Sapling', minPoints: 40, maxPoints: 89, nextPoints: 90, desc: 'Slender trunk with first emerald crown' },
+  { stage: 3, name: 'Young Tree', minPoints: 90, maxPoints: 149, nextPoints: 150, desc: 'Sturdy boughs and first golden buds' },
+  { stage: 4, name: 'Blossom Tree', minPoints: 150, maxPoints: 219, nextPoints: 220, desc: 'Wide golden-rose flowering canopy' },
+  { stage: 5, name: 'Ancient Great Tree', minPoints: 220, maxPoints: 9999, nextPoints: null, desc: 'Monumental rooted sanctuary crown' },
+];
+
+export function computeTreeGrowth(state, dateISO = todayISO()) {
+  const iso = isValidISO(dateISO) ? dateISO : todayISO();
+  const care = normalizeSanctuaryCare(state?.sanctuaryCare);
+  const log = state?.dailyLogs?.[iso] || {};
+  const quests = Array.isArray(log.quests) ? log.quests : [];
+  const focusSessions = Array.isArray(state?.focusSessions) ? state.focusSessions : [];
+  const todayFocusSessions = focusSessions.filter((s) => s.date === iso);
+  const todayQuestsDone = quests.filter((q) => q.completed).length;
+  const todayObjectivesDone = quests.reduce(
+    (sum, q) => sum + (Array.isArray(q.objectives) ? q.objectives.filter((o) => o.done).length : 0),
+    0
+  );
+  const readingMinutes = normalizeReadingSession(state?.readingSession).minutesToday;
+
+  const focusPts = todayFocusSessions.length * 15;
+  const questPts = todayQuestsDone * 10;
+  const objPts = todayObjectivesDone * 5;
+  const carePts = care.cropsWatered * 12 + care.animalsFed * 8 + care.hearthTended * 10;
+  const readPts = readingMinutes >= 15 ? 10 : 0;
+  const points = focusPts + questPts + objPts + carePts + readPts;
+
+  let stageObj = TREE_GROWTH_STAGES[0];
+  for (const s of TREE_GROWTH_STAGES) {
+    if (points >= s.minPoints) stageObj = s;
+  }
+  const stageIndex = stageObj.stage - 1;
+  const nextStage = TREE_GROWTH_STAGES[stageIndex + 1] || null;
+  const stageSpan = nextStage ? nextStage.minPoints - stageObj.minPoints : 1;
+  const stageProgressPct = nextStage
+    ? Math.max(0, Math.min(100, Math.round(((points - stageObj.minPoints) / stageSpan) * 100)))
+    : 100;
+  const overallPct = Math.max(0, Math.min(100, Math.round((points / 220) * 100)));
+
+  return {
+    stage: stageObj.stage,
+    stageIndex,
+    stageName: stageObj.name,
+    stageDesc: stageObj.desc,
+    points,
+    nextStageName: nextStage ? nextStage.name : null,
+    nextStagePoints: nextStage ? nextStage.minPoints : null,
+    pointsToNext: nextStage ? Math.max(0, nextStage.minPoints - points) : 0,
+    stageProgressPct,
+    overallPct,
+    breakdown: { focusPts, questPts, objPts, carePts, readPts },
+    stages: TREE_GROWTH_STAGES,
+    growthRules: [
+      { id: 'focus', label: '+15 Study', detail: 'Each focus block today' },
+      { id: 'quest', label: '+10 Quest', detail: 'Each completed quest today' },
+      { id: 'water', label: '+12 Water', detail: 'Each crop watering' },
+      { id: 'read', label: '+10 Read', detail: '15m+ daily reading' },
+    ],
+  };
+}
+
 export function computeFarmhouseStatus(state, dateISO = todayISO()) {
   const iso = isValidISO(dateISO) ? dateISO : todayISO();
   const care = normalizeSanctuaryCare(state?.sanctuaryCare);
   const progress = computeSanctuaryProgress(state, iso);
+  const treeGrowth = computeTreeGrowth(state, iso);
   const log = state?.dailyLogs?.[iso] || {};
   const quests = Array.isArray(log.quests) ? log.quests : [];
   const focusSessions = Array.isArray(state?.focusSessions) ? state.focusSessions : [];
@@ -4345,6 +4409,12 @@ export function computeFarmhouseStatus(state, dateISO = todayISO()) {
     unlockedHorses: animals.filter((a) => a.species === 'horse' && a.unlocked).length,
     unlockedSheep: animals.find((a) => a.id === 'meadow_sheep')?.unlocked ? 2 : 0,
     chickenCount: animals.find((a) => a.id === 'chickens')?.count || 3,
+    treeGrowth,
+    companions: [
+      { id: 'dogs', name: 'Farm Dogs', count: 2 },
+      { id: 'cats', name: 'Homestead Cats', count: 2 },
+      { id: 'horses', name: 'Pasture Horses', count: 3 },
+    ],
   };
 }
 

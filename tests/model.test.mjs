@@ -44,6 +44,7 @@ import {
   computeSleepDebtAdvisory,
   computeSunsetCountdowns,
   computeTimeOfDayEfficiency,
+  computeTreeGrowth,
   createSeedState,
   deleteJournalEntry,
   dismissReminder,
@@ -1181,4 +1182,120 @@ test('v5 farmhouse sanctuary care loop: water crops, feed barn, nurture family h
   const merged = mergeStates(mac, iphone);
   assert.equal(merged.sanctuaryCare.cropsWatered, 1);
   assert.equal(merged.sanctuaryCare.animalsFed, 1);
+});
+
+test('v6 tree growth starts at Stage 1 Seedling and advances through Stages 2..5 with farmhouse companions', () => {
+  let s = createSeedState(DEFAULT_REF_DATE);
+
+  // Stage 1: Seedling (0..39 pts on seed state)
+  const g1 = computeTreeGrowth(s, DEFAULT_REF_DATE);
+  assert.equal(g1.stage, 1);
+  assert.equal(g1.stageName, 'Seedling');
+  assert.ok(g1.points >= 0 && g1.points < 40, `Expected seed tree points < 40, got ${g1.points}`);
+  assert.equal(g1.nextStageName, 'Sapling');
+  assert.equal(g1.stages.length, 5);
+
+  const f0 = computeFarmhouseStatus(s, DEFAULT_REF_DATE);
+  assert.equal(f0.animals.length, 5);
+  assert.ok(Array.isArray(f0.companions), 'companions array must exist');
+  assert.ok(f0.companions.some((c) => /dog/i.test(c.name) && c.count >= 2), 'companions must include Farm Dogs');
+  assert.ok(f0.companions.some((c) => /cat/i.test(c.name) && c.count >= 2), 'companions must include Homestead Cats');
+  assert.ok(f0.companions.some((c) => /horse/i.test(c.name) && c.count >= 3), 'companions must include Pasture Horses');
+
+  // Stage 2: Sapling (40..89 pts) via focus sessions (+15 each)
+  while (computeTreeGrowth(s, DEFAULT_REF_DATE).points < 40) {
+    s = logFocusSession(s, {
+      date: DEFAULT_REF_DATE,
+      mode: 'pomodoro_25',
+      plannedMin: 25,
+      actualMin: 25,
+      questTitle: 'Tree growth focus block',
+      pillar: 'academics',
+    }).state;
+  }
+  const g2 = computeTreeGrowth(s, DEFAULT_REF_DATE);
+  assert.equal(g2.stage, 2);
+  assert.equal(g2.stageName, 'Sapling');
+  assert.equal(g2.nextStageName, 'Young Tree');
+
+  // Stage 3: Young Tree (90..149 pts) via completing quests (+10 each) and care
+  const openQuests = s.dailyLogs[DEFAULT_REF_DATE].quests.filter((q) => !q.completed);
+  for (const q of openQuests) {
+    if (computeTreeGrowth(s, DEFAULT_REF_DATE).points >= 90) break;
+    s = toggleQuest(s, DEFAULT_REF_DATE, q.id).state;
+  }
+  while (computeTreeGrowth(s, DEFAULT_REF_DATE).points < 90) {
+    const w = waterSanctuaryPlants(s, DEFAULT_REF_DATE);
+    assert.equal(w.ok, true);
+    s = w.state;
+  }
+  const g3 = computeTreeGrowth(s, DEFAULT_REF_DATE);
+  assert.equal(g3.stage, 3);
+  assert.equal(g3.stageName, 'Young Tree');
+  assert.equal(g3.nextStageName, 'Blossom Tree');
+
+  // Stage 4: Blossom Tree (150..219 pts) via watering, feeding, and hearth care
+  while (computeTreeGrowth(s, DEFAULT_REF_DATE).points < 150) {
+    const w = waterSanctuaryPlants(s, DEFAULT_REF_DATE);
+    if (w.ok) {
+      s = w.state;
+      continue;
+    }
+    const f = feedSanctuaryAnimals(s, DEFAULT_REF_DATE);
+    if (f.ok) {
+      s = f.state;
+      continue;
+    }
+    const h = nurtureFamilyHearth(s, DEFAULT_REF_DATE);
+    if (h.ok) {
+      s = h.state;
+      continue;
+    }
+    s = logFocusSession(s, {
+      date: DEFAULT_REF_DATE,
+      mode: 'pomodoro_25',
+      plannedMin: 25,
+      actualMin: 25,
+      questTitle: 'Blossom focus block',
+      pillar: 'academics',
+    }).state;
+  }
+  const g4 = computeTreeGrowth(s, DEFAULT_REF_DATE);
+  assert.equal(g4.stage, 4);
+  assert.equal(g4.stageName, 'Blossom Tree');
+  assert.equal(g4.nextStageName, 'Ancient Great Tree');
+
+  // Stage 5: Ancient Great Tree (220+ pts) via continued focus & care
+  while (computeTreeGrowth(s, DEFAULT_REF_DATE).points < 220) {
+    const w = waterSanctuaryPlants(s, DEFAULT_REF_DATE);
+    if (w.ok) {
+      s = w.state;
+      continue;
+    }
+    const f = feedSanctuaryAnimals(s, DEFAULT_REF_DATE);
+    if (f.ok) {
+      s = f.state;
+      continue;
+    }
+    const h = nurtureFamilyHearth(s, DEFAULT_REF_DATE);
+    if (h.ok) {
+      s = h.state;
+      continue;
+    }
+    s = logFocusSession(s, {
+      date: DEFAULT_REF_DATE,
+      mode: 'pomodoro_50',
+      plannedMin: 50,
+      actualMin: 50,
+      questTitle: 'Ancient tree focus block',
+      pillar: 'academics',
+    }).state;
+  }
+  const g5 = computeTreeGrowth(s, DEFAULT_REF_DATE);
+  assert.equal(g5.stage, 5);
+  assert.equal(g5.stageName, 'Ancient Great Tree');
+  assert.equal(g5.nextStageName, null);
+  assert.equal(g5.pointsToNext, 0);
+  assert.equal(g5.stageProgressPct, 100);
+  assert.equal(g5.overallPct, 100);
 });
