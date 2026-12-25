@@ -1,7 +1,7 @@
 // QuestOS v5 — Offline-First Cache-First Service Worker ("Blender Voxel Farmhouse Sanctuary")
 // Strictly bypasses /api/*, /media/*, and cross-origin api.github.com so live sync never goes stale.
 
-const CACHE_NAME = 'quest-os-v6-polyhaven-farm-sanctuary';
+const CACHE_NAME = 'quest-os-v6-1-realistic-water';
 const PRECACHE_ASSETS = [
   './',
   './index.html',

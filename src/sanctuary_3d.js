@@ -50,10 +50,10 @@ const THEMES = {
     bloomThreshold: 0.86,
     bloomThresholdLDR: 0.68,
     vignetteStrength: 0.28,
-    waterDeep: 0x0c3c52,
-    waterShallow: 0x2284a3,
-    waterSkyTop: 0x212947,
-    waterHorizon: 0xd98f50,
+    waterDeep: 0x051c29,
+    waterShallow: 0x0d4f63,
+    waterSkyTop: 0x1b2440,
+    waterHorizon: 0xc98249,
     sssStrength: 0.72,
   },
   light: {
@@ -90,10 +90,10 @@ const THEMES = {
     bloomThreshold: 1.02,
     bloomThresholdLDR: 0.82,
     vignetteStrength: 0.16,
-    waterDeep: 0x155f85,
-    waterShallow: 0x35aac7,
-    waterSkyTop: 0x6ea8e0,
-    waterHorizon: 0xf2dec2,
+    waterDeep: 0x07344a,
+    waterShallow: 0x12738a,
+    waterSkyTop: 0x5c96cc,
+    waterHorizon: 0xdccbb4,
     sssStrength: 0.58,
   },
 };
@@ -400,10 +400,13 @@ float qBrookDamp(vec3 wp) {
 }
 `;
 
-// Technique 1: World-space procedural fBM noise on baked/dynamic/cutaway materials
-function applyWorldFbmShader(material) {
-  material.customProgramCacheKey = () => `questos-v6-fbm-${material.name || 'std'}`;
+// Technique 1: World-space procedural fBM noise + animated riverbed caustics
+function applyWorldFbmShader(material, sharedUniforms) {
+  const isBaked = /Mat_VoxelBaked/i.test(material.name || '');
+  material.customProgramCacheKey = () => `questos-v61-fbm-${material.name || 'std'}`;
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = sharedUniforms.uTime;
+    shader.uniforms.uIsBaked = { value: isBaked ? 1.0 : 0.0 };
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -425,8 +428,33 @@ vQWorldPos = qWpFbm.xyz;`
       .replace(
         '#include <common>',
         `#include <common>
+uniform float uTime;
+uniform float uIsBaked;
 varying vec3 vQWorldPos;
-${GLSL_FBM_HELPERS}`
+${GLSL_FBM_HELPERS}
+vec2 qCaustHash22(vec2 p) {
+  p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+  return fract(sin(p) * 43758.5453);
+}
+float qVoronoiWeb(vec2 uv, float t) {
+  vec2 n = floor(uv);
+  vec2 f = fract(uv);
+  float d1 = 8.0;
+  float d2 = 8.0;
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      vec2 g = vec2(float(i), float(j));
+      vec2 o = qCaustHash22(n + g);
+      o = 0.5 + 0.42 * sin(t + 6.2831 * o);
+      vec2 r = g + o - f;
+      float d = dot(r, r);
+      if (d < d1) { d2 = d1; d1 = d; }
+      else if (d < d2) { d2 = d; }
+    }
+  }
+  float edge = sqrt(d2) - sqrt(d1);
+  return pow(1.0 - smoothstep(0.0, 0.24, edge), 2.8);
+}`
       )
       .replace(
         '#include <map_fragment>',
@@ -436,7 +464,19 @@ ${GLSL_FBM_HELPERS}`
   float qDamp = qBrookDamp(vQWorldPos);
   vec3 qTint = mix(vec3(0.935, 0.962, 1.028), vec3(1.065, 1.028, 0.942), qN);
   diffuseColor.rgb *= qTint;
-  diffuseColor.rgb *= mix(1.0, 0.79, qDamp);
+  diffuseColor.rgb *= mix(1.0, 0.74, qDamp);
+  if (uIsBaked > 0.5 && vQWorldPos.y < 0.36 && vQWorldPos.y > -0.35) {
+    float bGy = -vQWorldPos.z / 0.55;
+    float bCx = (0.2 + 1.35 * sin((bGy - 0.5) * 0.31) - 0.08 * bGy) * 0.55;
+    float bPondW = (bGy >= -6.0 && bGy <= -1.0) ? 2.05 : 1.08;
+    float inStream = (1.0 - smoothstep(bPondW * 0.52, bPondW * 0.62, abs(vQWorldPos.x - bCx)))
+                   * step(-14.2, bGy) * step(bGy, 11.2);
+    if (inStream > 0.01) {
+      float cw = qVoronoiWeb(vQWorldPos.xz * 2.15 + vec2(0.0, -uTime * 0.38), uTime * 1.15);
+      diffuseColor.rgb *= 0.80;
+      diffuseColor.rgb += vec3(0.14, 0.34, 0.38) * cw * inStream;
+    }
+  }
 }`
       )
       .replace(
@@ -445,7 +485,7 @@ ${GLSL_FBM_HELPERS}`
 {
   float qRf = qFbm2(vQWorldPos.xz * 0.42 + vec2(4.3, -2.9)) - 0.5;
   float qDampR = qBrookDamp(vQWorldPos);
-  roughnessFactor = clamp(roughnessFactor + qRf * 0.14 - qDampR * 0.28, 0.08, 1.0);
+  roughnessFactor = clamp(roughnessFactor + qRf * 0.14 - qDampR * 0.36, 0.08, 1.0);
 }`
       );
   };
@@ -522,7 +562,8 @@ varying vec3 vQFolWorldNormal;`
   material.needsUpdate = true;
 }
 
-// Technique 3: Custom animated GLSL ShaderMaterial for brook, waterfall, trough & irrigation
+// Technique 3: Crystal-clear realistic GLSL ShaderMaterial with real Poly Haven sky
+// reflections, 4-octave flowing ripples, Voronoi edge-web caustics & clean waterfall sheet
 function createWaterShaderMaterial(sharedUniforms, palette, isBrook) {
   return new THREE.ShaderMaterial({
     transparent: true,
@@ -532,13 +573,15 @@ function createWaterShaderMaterial(sharedUniforms, palette, isBrook) {
       uTime: sharedUniforms.uTime,
       uSunDir: sharedUniforms.uSunDir,
       uSunColor: sharedUniforms.uSunColor,
+      uEnvMap: sharedUniforms.uEnvMap,
+      uHasEnvMap: sharedUniforms.uHasEnvMap,
       uDeepColor: { value: new THREE.Color(palette.waterDeep) },
       uShallowColor: { value: new THREE.Color(palette.waterShallow) },
       uSkyTopColor: { value: new THREE.Color(palette.waterSkyTop) },
       uHorizonColor: { value: new THREE.Color(palette.waterHorizon) },
       uFogColor: { value: new THREE.Color(palette.fogColor) },
       uFogDensity: { value: palette.fogDensity },
-      uFlowScale: { value: isBrook ? 1.0 : 0.25 },
+      uFlowScale: { value: isBrook ? 1.0 : 0.22 },
       uIsBrook: { value: isBrook ? 1.0 : 0.0 },
     },
     vertexShader: `
@@ -546,25 +589,27 @@ function createWaterShaderMaterial(sharedUniforms, palette, isBrook) {
       uniform float uFlowScale;
       varying vec3 vWorldPos;
       varying vec3 vWorldNormal;
-      varying float vIsVertical;
+      varying float vIsWaterfall;
 
       void main() {
         vec3 pos = position;
         vec3 wn = normalize(mat3(modelMatrix) * normal);
-        float isVert = 1.0 - smoothstep(0.32, 0.68, abs(wn.y));
+        float isVert = 1.0 - smoothstep(0.35, 0.72, abs(wn.y));
         vec4 wp0 = modelMatrix * vec4(pos, 1.0);
+        // Only the true south waterfall curtain is treated as cascade flow
+        float isFall = isVert * step(7.2, wp0.z);
 
-        float wave = sin(wp0.x * 2.15 + uTime * 2.1) * cos(wp0.z * 1.85 - uTime * 1.65)
-                   + 0.45 * sin((wp0.x - wp0.z) * 3.8 + uTime * 2.9);
-        float vertRipple = sin(wp0.y * 5.2 + uTime * 6.5) * cos(wp0.x * 4.5);
+        float wave = sin(wp0.x * 2.4 + uTime * 1.9) * cos(wp0.z * 2.1 - uTime * 1.55)
+                   + 0.40 * sin((wp0.x + wp0.z * 0.8) * 4.3 - uTime * 2.6);
+        float fallWave = sin(wp0.y * 5.8 + uTime * 7.2) * cos(wp0.x * 4.9);
 
-        pos.y += wave * 0.018 * (1.0 - isVert) * (0.4 + 0.6 * uFlowScale);
-        pos += normal * vertRipple * 0.016 * isVert * uFlowScale;
+        pos.y += wave * 0.011 * (1.0 - isVert) * (0.35 + 0.65 * uFlowScale);
+        pos += normal * fallWave * 0.012 * isFall;
 
         vec4 wp = modelMatrix * vec4(pos, 1.0);
         vWorldPos = wp.xyz;
         vWorldNormal = wn;
-        vIsVertical = isVert;
+        vIsWaterfall = isFall;
         gl_Position = projectionMatrix * viewMatrix * wp;
       }
     `,
@@ -572,6 +617,8 @@ function createWaterShaderMaterial(sharedUniforms, palette, isBrook) {
       uniform float uTime;
       uniform vec3 uSunDir;
       uniform vec3 uSunColor;
+      uniform sampler2D uEnvMap;
+      uniform float uHasEnvMap;
       uniform vec3 uDeepColor;
       uniform vec3 uShallowColor;
       uniform vec3 uSkyTopColor;
@@ -583,99 +630,137 @@ function createWaterShaderMaterial(sharedUniforms, palette, isBrook) {
 
       varying vec3 vWorldPos;
       varying vec3 vWorldNormal;
-      varying float vIsVertical;
+      varying float vIsWaterfall;
+
+      ${GLSL_FBM_HELPERS}
 
       vec2 hash22(vec2 p) {
         p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
         return fract(sin(p) * 43758.5453);
       }
 
-      float voronoiCaustic(vec2 uv, float t) {
+      // Sharp Voronoi edge-web caustics (d2 - d1 filaments instead of soft blobs)
+      float voronoiWeb(vec2 uv, float t) {
         vec2 n = floor(uv);
         vec2 f = fract(uv);
-        float md = 1.0;
+        float d1 = 8.0;
+        float d2 = 8.0;
         for (int j = -1; j <= 1; j++) {
           for (int i = -1; i <= 1; i++) {
             vec2 g = vec2(float(i), float(j));
             vec2 o = hash22(n + g);
-            o = 0.5 + 0.45 * sin(t + 6.2831 * o);
+            o = 0.5 + 0.42 * sin(t + 6.2831 * o);
             vec2 r = g + o - f;
             float d = dot(r, r);
-            md = min(md, d);
+            if (d < d1) { d2 = d1; d1 = d; }
+            else if (d < d2) { d2 = d; }
           }
         }
-        return pow(clamp(sqrt(md), 0.0, 1.0), 2.2);
+        float edge = sqrt(d2) - sqrt(d1);
+        return pow(1.0 - smoothstep(0.0, 0.25, edge), 3.1);
+      }
+
+      float waterHeight(vec2 p, float t) {
+        mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+        float h = 0.0;
+        h += 0.50 * qFbmNoise2(p * 1.85 + vec2(0.14 * t, -0.95 * t));
+        p = rot * p;
+        h += 0.28 * qFbmNoise2(p * 3.45 + vec2(-0.55 * t, -0.78 * t));
+        p = rot * p;
+        h += 0.14 * qFbmNoise2(p * 6.80 + vec2(0.72 * t, 0.44 * t));
+        p = rot * p;
+        h += 0.08 * qFbmNoise2(p * 12.1 + vec2(-0.48 * t, -1.25 * t));
+        return h;
+      }
+
+      vec3 sampleSkyEnv(vec3 dir) {
+        vec3 d = normalize(dir);
+        if (uHasEnvMap > 0.5) {
+          float phi = atan(d.z, d.x) + 2.26;
+          float u = fract(phi / 6.2831853 + 0.5);
+          float v = clamp(asin(clamp(d.y, -0.999, 0.999)) / 3.14159265 + 0.5, 0.02, 0.98);
+          vec3 srgbEnv = texture2D(uEnvMap, vec2(u, v)).rgb;
+          return pow(clamp(srgbEnv, 0.0, 1.0), vec3(2.2)) * 0.72;
+        }
+        return mix(uHorizonColor, uSkyTopColor, smoothstep(-0.08, 0.65, d.y)) * 0.62;
       }
 
       void main() {
-        vec2 uvH = vWorldPos.xz;
-        float t = uTime * (0.65 + 0.55 * uFlowScale);
+        float t = uTime * (0.55 + 0.50 * uFlowScale);
+        vec2 uvFlow = vIsWaterfall > 0.5
+          ? vec2(vWorldPos.x * 2.1, vWorldPos.y * 1.35 + uTime * 3.6)
+          : vWorldPos.xz;
 
-        // Dual scrolling ripple normal perturbation
-        vec2 rUv1 = vIsVertical > 0.5
-          ? vec2(vWorldPos.x * 2.4, vWorldPos.y * 2.2 + uTime * 3.1)
-          : uvH * 1.9 + vec2(0.18 * t, -0.72 * t);
-        vec2 rUv2 = vIsVertical > 0.5
-          ? vec2(vWorldPos.x * 3.8 - 1.3, vWorldPos.y * 3.6 + uTime * 4.4)
-          : uvH * 3.1 + vec2(-0.54 * t, -0.44 * t);
+        // 4-octave finite-difference normal perturbation (organic flowing ripples)
+        float eps = 0.045;
+        float hC = waterHeight(uvFlow, t);
+        float hX = waterHeight(uvFlow + vec2(eps, 0.0), t);
+        float hZ = waterHeight(uvFlow + vec2(0.0, eps), t);
+        vec3 bump = vec3((hC - hX) / eps, 0.0, (hC - hZ) / eps);
+        vec3 N = normalize(vWorldNormal + bump * (0.11 + 0.06 * uFlowScale));
+        if (!gl_FrontFacing) N = -N;
 
-        float rx = sin(rUv1.x * 2.2 + rUv1.y * 1.5) * 0.55 + cos(rUv2.x * 2.8 - rUv2.y * 2.1) * 0.45;
-        float rz = cos(rUv1.x * 1.6 - rUv1.y * 2.3) * 0.55 + sin(rUv2.x * 2.1 + rUv2.y * 2.7) * 0.45;
-
-        vec3 N = normalize(vWorldNormal + vec3(rx, 0.0, rz) * (0.14 + 0.08 * uFlowScale));
         vec3 V = normalize(cameraPosition - vWorldPos);
         float ndv = clamp(dot(N, V), 0.0, 1.0);
-        float fresnel = 0.04 + 0.96 * pow(1.0 - ndv, 3.6);
+        // Physical Schlick Fresnel (F0 = 0.035 for clear fresh water)
+        float fresnel = 0.035 + 0.965 * pow(1.0 - ndv, 4.2);
 
-        // Sky reflection tint blending horizon gold / alpine sky
+        // Real Poly Haven sky panorama reflection!
         vec3 R = reflect(-V, N);
-        vec3 skyRefl = mix(uHorizonColor, uSkyTopColor, smoothstep(-0.08, 0.65, R.y));
+        vec3 skyRefl = sampleSkyEnv(R);
 
-        // Animated Voronoi + interference caustics shimmering beneath the surface
-        vec2 cUv = vIsVertical > 0.5 ? vec2(vWorldPos.x * 2.2, vWorldPos.y * 1.9 + uTime * 2.2) : uvH * 1.75;
-        float c1 = voronoiCaustic(cUv + vec2(t * 0.14, -t * 0.30), t * 1.35);
-        float c2 = 0.5 + 0.5 * sin(cUv.x * 5.2 + sin(cUv.y * 4.4 - t * 2.1)) * cos(cUv.y * 4.8 + t * 1.7);
-        float caustics = clamp(c1 * 0.95 + c2 * 0.25, 0.0, 1.0);
+        // Thin aqua-gold Voronoi edge-web caustics
+        vec2 cUv = vIsWaterfall > 0.5 ? vec2(vWorldPos.x * 2.5, vWorldPos.y * 1.8 + uTime * 2.8) : uvFlow * 1.85;
+        float cw = voronoiWeb(cUv + vec2(t * 0.12, -t * 0.34), t * 1.25);
 
-        // Brook shoreline proximity & waterfall foam streaks
+        // Restrained organic shoreline edge & cascade waterfall streaks
         float foam = 0.0;
-        if (uIsBrook > 0.5) {
+        if (uIsBrook > 0.5 && vIsWaterfall < 0.5) {
           float bGy = -vWorldPos.z / 0.55;
           float bCx = (0.2 + 1.35 * sin((bGy - 0.5) * 0.31) - 0.08 * bGy) * 0.55;
           float bPondW = (bGy >= -6.0 && bGy <= -1.0) ? 2.05 : 1.08;
-          float bDistToEdge = abs(vWorldPos.x - bCx) - bPondW * 0.55;
-          float shoreBand = smoothstep(-0.32, 0.08, bDistToEdge) * (1.0 - smoothstep(0.08, 0.36, bDistToEdge));
-          float shoreNoise = 0.5 + 0.5 * sin(vWorldPos.z * 9.0 + uTime * 3.4 + sin(vWorldPos.x * 7.5));
-          foam = max(foam, shoreBand * smoothstep(0.28, 0.72, shoreNoise) * 0.72 * (1.0 - vIsVertical));
-
-          // Cascade streaks on vertical waterfall faces & splash base
-          float wfStreaks = smoothstep(0.32, 0.78, sin(vWorldPos.x * 16.0 + sin(vWorldPos.y * 3.5 + uTime * 7.5)) * 0.5 + 0.5);
-          float wfBase = 1.0 - smoothstep(-3.6, -2.1, vWorldPos.y);
-          foam = max(foam, vIsVertical * (0.28 + 0.58 * wfStreaks + 0.35 * wfBase));
+          float bEdgeDist = abs(vWorldPos.x - bCx) - bPondW * 0.55;
+          float edgeMask = smoothstep(-0.18, 0.04, bEdgeDist) * (1.0 - smoothstep(0.05, 0.18, bEdgeDist));
+          float nBreak = qFbm2(vWorldPos.xz * 4.5 + vec2(0.0, -t * 1.4));
+          foam = edgeMask * smoothstep(0.56, 0.86, nBreak) * 0.32;
+          // Crest foam right at the waterfall lip
+          float lip = smoothstep(7.45, 7.98, vWorldPos.z);
+          foam = max(foam, lip * smoothstep(0.35, 0.80, nBreak) * 0.42);
+        } else if (vIsWaterfall > 0.5) {
+          float streakN = qFbm2(vec2(vWorldPos.x * 5.2, vWorldPos.y * 1.15 + uTime * 4.8));
+          float fineStreak = qFbmNoise2(vec2(vWorldPos.x * 11.5, vWorldPos.y * 2.1 + uTime * 6.5));
+          float wfEdge = smoothstep(0.50, 0.86, streakN * 0.72 + fineStreak * 0.35);
+          float baseMist = 1.0 - smoothstep(-3.2, -1.5, vWorldPos.y);
+          float crest = smoothstep(-0.08, 0.36, vWorldPos.y);
+          foam = clamp(wfEdge * 0.46 + baseMist * 0.42 + crest * 0.25, 0.0, 0.62);
         }
 
-        // Compose water body color + caustics + Fresnel sky reflection + sun glints + foam
-        float depthMix = clamp(0.35 + 0.65 * (1.0 - ndv), 0.0, 1.0);
-        vec3 bodyCol = mix(uShallowColor, uDeepColor, depthMix * 0.65);
-        bodyCol += vec3(0.45, 0.85, 0.96) * caustics * (0.34 - 0.14 * vIsVertical);
+        // Deep clear sapphire-teal water body (restrained values -> zero chalky bloom!)
+        float absorb = clamp(0.28 + 0.72 * (1.0 - ndv), 0.0, 1.0);
+        vec3 bodyCol = mix(uShallowColor, uDeepColor, absorb * 0.72);
+        bodyCol += mix(vec3(0.08, 0.26, 0.30), uSunColor * 0.22, 0.25) * cw * (vIsWaterfall > 0.5 ? 0.45 : 0.72);
 
-        vec3 col = mix(bodyCol, skyRefl, fresnel * 0.78);
+        vec3 col = mix(bodyCol, skyRefl, clamp(fresnel * 0.88, 0.0, 0.88));
 
-        // Crisp sun specular glint
+        // Crisp high-exponent specular sun sparkles
         vec3 H = normalize(uSunDir + V);
-        float spec = pow(clamp(dot(N, H), 0.0, 1.0), 88.0) * 1.45;
-        col += uSunColor * spec;
+        float specSharp = pow(clamp(dot(N, H), 0.0, 1.0), 190.0) * 1.15;
+        float specBroad = pow(clamp(dot(N, H), 0.0, 1.0), 32.0) * 0.10;
+        col += uSunColor * (specSharp + specBroad);
 
-        // White-cyan shoreline & cascade foam
-        vec3 foamCol = mix(vec3(0.84, 0.95, 1.0), uSunColor, 0.18);
-        col = mix(col, foamCol, clamp(foam, 0.0, 0.88));
+        // Restrained misty foam (never blooms chalky white)
+        vec3 foamCol = mix(vec3(0.46, 0.56, 0.62), uSunColor * 0.55, 0.22);
+        col = mix(col, foamCol, foam);
 
         // Match exponential scene fog
         float dist = length(cameraPosition - vWorldPos);
         float fogF = 1.0 - exp(-uFogDensity * uFogDensity * dist * dist);
         col = mix(col, uFogColor, clamp(fogF, 0.0, 1.0));
 
-        float alpha = clamp(0.76 + fresnel * 0.18 + foam * 0.16, 0.0, 0.96);
+        // Crystal-clear looking down, reflective & opaque at grazing angles
+        float alpha = mix(0.42, 0.86, clamp(fresnel * 1.15, 0.0, 1.0));
+        alpha = max(alpha, vIsWaterfall > 0.5 ? 0.60 + foam * 0.28 : 0.0);
+        alpha = clamp(alpha + foam * 0.22, 0.34, 0.90);
         gl_FragColor = vec4(col, alpha);
       }
     `,
@@ -1190,7 +1275,7 @@ function enforcePixelTexturesAndMaterials(root, aoIntensity, sharedUniforms, pal
 
       if ((isMatBakedOrDyn || isMatCutaway) && !fbmPatched.has(m)) {
         fbmPatched.add(m);
-        applyWorldFbmShader(m);
+        applyWorldFbmShader(m, sharedUniforms);
       }
     }
   });
@@ -1356,6 +1441,8 @@ export async function mountSanctuary3D(
     uSunDir: { value: sunLight.position.clone().normalize() },
     uSunColor: { value: new THREE.Color(palette.sunColor) },
     uSssStrength: { value: palette.sssStrength },
+    uEnvMap: { value: null },
+    uHasEnvMap: { value: 0.0 },
   };
 
   // Sky & Cycles Equirectangular Physical IBL
@@ -1377,6 +1464,8 @@ export async function mountSanctuary3D(
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.needsUpdate = true;
       skyPanoTex = tex;
+      sharedUniforms.uEnvMap.value = tex;
+      sharedUniforms.uHasEnvMap.value = 1.0;
       if (!skyPanoMesh) {
         const pg = new THREE.SphereGeometry(132, 40, 24);
         const pm = new THREE.MeshBasicMaterial({
